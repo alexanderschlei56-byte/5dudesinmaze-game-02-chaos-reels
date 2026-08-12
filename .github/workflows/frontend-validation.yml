@@ -32,6 +32,10 @@ jobs:
         working-directory: frontend
         run: npm run check
 
+      - name: Run deterministic Stake integration smoke
+        working-directory: frontend
+        run: npm run smoke:stake
+
       - name: Build static frontend
         working-directory: frontend
         run: npm run build
