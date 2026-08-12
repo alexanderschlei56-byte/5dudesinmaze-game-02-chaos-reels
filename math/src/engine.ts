@@ -224,7 +224,7 @@ function resolveChaosEvent(
     cascades: sequence.cascades,
     ...(boardBefore ? { boardBefore } : {}),
     ...(boardAfterTransform ? { boardAfterTransform } : {}),
-    ...(recordBoards ? { finalBoard: cloneBoard(sequence.finalBoard) } : {}),
+    finalBoard: cloneBoard(sequence.finalBoard),
   };
 }
 
@@ -241,7 +241,8 @@ function resolveChaosRun(
 
   for (let round = 1; round <= CHAOS_RUN_MAX_ROUNDS && lives > 0; round += 1) {
     const livesBefore = lives;
-    const levelMultiplier = CHAOS_RUN_LEVEL_MULTIPLIERS[level] ?? 1;
+    const roundLevel = level;
+    const levelMultiplier = CHAOS_RUN_LEVEL_MULTIPLIERS[roundLevel] ?? 1;
     const sequence = resolveCascadeSequence(generateBoard(rng), rng, {
       source: "chaos_run",
       payoutScale: CHAOS_RUN_PAYOUT_SCALE * levelMultiplier,
@@ -262,7 +263,7 @@ function resolveChaosRun(
     totalWin += sequence.totalWin;
     rounds.push({
       round,
-      level: Math.max(0, level - (sequence.cascades.length > 0 ? 1 : 0)),
+      level: roundLevel,
       livesBefore,
       livesAfter: lives,
       totalWin: sequence.totalWin,
@@ -325,7 +326,7 @@ function resolveChaosCore(
       const event = resolveChaosEvent(finalBoard, rng, recordBoards, maxCascades, specialsEnabled);
       chaosEvents.push(event);
       totalWin += event.totalWin;
-      if (event.finalBoard) finalBoard = event.finalBoard;
+      finalBoard = event.finalBoard ?? finalBoard;
     }
   } else {
     chaosRun = resolveChaosRun(rng, recordBoards, maxCascades, specialsEnabled);
@@ -338,7 +339,7 @@ function resolveChaosCore(
     cascades,
     chaosEvents,
     ...(chaosRun ? { chaosRun } : {}),
-    ...(recordBoards ? { finalBoard: cloneBoard(finalBoard) } : {}),
+    finalBoard: cloneBoard(finalBoard),
   };
 }
 
@@ -368,7 +369,7 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
 
   if (chaosThresholdReached) {
     chaosEvent = resolveChaosEvent(featureBoard, rng, recordBoards, maxCascades, specialsEnabled);
-    if (chaosEvent.finalBoard) featureBoard = chaosEvent.finalBoard;
+    featureBoard = chaosEvent.finalBoard ?? featureBoard;
     if (shouldTriggerChaosRun(rng)) {
       chaosRun = resolveChaosRun(rng, recordBoards, maxCascades, specialsEnabled);
     }
@@ -376,7 +377,7 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
 
   if (coreEnabled && shouldTriggerChaosCore(rng)) {
     chaosCore = resolveChaosCore(featureBoard, rng, recordBoards, maxCascades, specialsEnabled);
-    if (chaosCore.finalBoard) featureBoard = chaosCore.finalBoard;
+    featureBoard = chaosCore.finalBoard ?? featureBoard;
   }
 
   const baseWin = base.totalWin;
