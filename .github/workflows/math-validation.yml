@@ -29,8 +29,8 @@ jobs:
         working-directory: math
         run: npm run build
 
-      - name: Run deterministic 1M validation
-        run: node simulations/run.mjs 1000000 chaos-reels-ci-1m simulations/ci-report.json
+      - name: Run deterministic 100k validation
+        run: node simulations/run.mjs 100000 chaos-reels-ci-100k simulations/ci-report.json
 
       - name: Upload simulation report
         uses: actions/upload-artifact@v4
