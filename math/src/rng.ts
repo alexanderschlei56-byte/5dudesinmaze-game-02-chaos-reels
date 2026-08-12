@@ -1,4 +1,11 @@
-import { SYMBOL_WEIGHTS, SYMBOL_WEIGHT_TOTAL } from "./config.js";
+import {
+  MULTIPLIER_VALUES,
+  MULTIPLIER_WEIGHTS,
+  MULTIPLIER_WEIGHT_TOTAL,
+  SYMBOL_WEIGHTS,
+  SYMBOL_WEIGHT_TOTAL,
+  type MultiplierValue,
+} from "./config.js";
 import type { SymbolId } from "./types.js";
 
 export interface RandomSource {
@@ -39,4 +46,13 @@ export function drawSymbol(rng: RandomSource): SymbolId {
     if (roll < 0) return symbol;
   }
   return WEIGHTED_SYMBOLS[WEIGHTED_SYMBOLS.length - 1]![0];
+}
+
+export function drawMultiplierValue(rng: RandomSource): MultiplierValue {
+  let roll = rng.next() * MULTIPLIER_WEIGHT_TOTAL;
+  for (const value of MULTIPLIER_VALUES) {
+    roll -= MULTIPLIER_WEIGHTS[value];
+    if (roll < 0) return value;
+  }
+  return MULTIPLIER_VALUES[MULTIPLIER_VALUES.length - 1]!;
 }
