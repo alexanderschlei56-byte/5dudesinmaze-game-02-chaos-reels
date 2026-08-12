@@ -1,0 +1,72 @@
+name: Stake Math SDK Reference
+
+on:
+  pull_request:
+    paths:
+      - "scripts/setup-stake-math-sdk.sh"
+      - "docs/stake-math-sdk-reference.md"
+      - ".github/workflows/stake-math-sdk-reference.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: stake-math-sdk-reference-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sdk-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout CHAOS REELS
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned official Stake Math SDK
+        env:
+          STAKE_MATH_SDK_DIR: /tmp/stake-math-sdk
+          STAKE_MATH_SDK_COMMIT: e2f0db9cf04cb3b0202fa3747ce173a46ac0aa7f
+        run: bash scripts/setup-stake-math-sdk.sh
+
+      - name: Reduce upstream cluster sample for CI smoke
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path('/tmp/stake-math-sdk/games/0_0_cluster/run.py')
+          text = path.read_text()
+          replacements = {
+              'num_threads = 10': 'num_threads = 1',
+              'rust_threads = 20': 'rust_threads = 1',
+              'batching_size = 50000': 'batching_size = 20',
+              '"base": int(1e4)': '"base": 20',
+              '"bonus": int(1e4)': '"bonus": 20',
+              '"run_optimization": True': '"run_optimization": False',
+              '"run_analysis": True': '"run_analysis": False',
+              '"run_format_checks": True': '"run_format_checks": False',
+          }
+          for old, new in replacements.items():
+              if old not in text:
+                  raise SystemExit(f'Expected upstream sample line missing: {old}')
+              text = text.replace(old, new, 1)
+          path.write_text(text)
+          PY
+
+      - name: Execute official cluster example
+        working-directory: /tmp/stake-math-sdk
+        run: env/bin/python games/0_0_cluster/run.py
+
+      - name: Verify generated SDK output categories
+        working-directory: /tmp/stake-math-sdk
+        run: |
+          set -euo pipefail
+          LIBRARY="games/0_0_cluster/library"
+          test -d "$LIBRARY"
+          test -n "$(find "$LIBRARY" -type f -name '*.zst' -print -quit)"
+          test -n "$(find "$LIBRARY" -type f -name 'lookUpTable*.csv' -print -quit)"
+          test -n "$(find "$LIBRARY" -type f -name 'config*.json' -print -quit)"
+          echo "Stake Math SDK cluster sample: PASS"
+          find "$LIBRARY" -maxdepth 3 -type f | sort | head -80
