@@ -90,9 +90,10 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// v0.3 development freeze after multi-seed 10M calibration. Do not retune from
-// small samples; the next payout decision gate is the independent 100M aggregate.
-export const CHAOS_EVENT_PAYOUT_SCALE = 10.4;
+// First 100M gate at 10.4 measured 95.87458% RTP with the 96.00% target just
+// outside the empirical chunk-level 95% interval. Apply one isolated EV correction
+// using the previously measured event-scale slope, then validate on fresh 100M seeds.
+export const CHAOS_EVENT_PAYOUT_SCALE = 10.56;
 
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
 export const CHAOS_RUN_STARTING_LIVES = 3;

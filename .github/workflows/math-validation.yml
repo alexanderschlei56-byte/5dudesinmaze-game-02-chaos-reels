@@ -63,7 +63,7 @@ jobs:
       - name: Run deterministic 1M chunk
         env:
           CHAOS_SKIP_FEATURE_DELTA: "1"
-        run: node simulations/run.mjs 1000000 chaos-reels-100m-v1-${{ matrix.chunk }} simulations/ci-chunk-${{ matrix.chunk }}.json
+        run: node simulations/run.mjs 1000000 chaos-reels-100m-v2-${{ matrix.chunk }} simulations/ci-chunk-${{ matrix.chunk }}.json
 
       - name: Upload chunk report
         uses: actions/upload-artifact@v4
