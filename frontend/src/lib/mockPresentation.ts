@@ -1,4 +1,5 @@
 import { RENDERER_DEMO_SEQUENCE } from './mockOutcome';
+import { PARSED_STAKE_ROUND_PRESENTATION } from './mockStakeRound';
 import type { PlaybackSequence } from './outcome';
 import { assertSpinPresentationOutcome, type SpinPresentationOutcome } from './presentation';
 
@@ -185,7 +186,8 @@ export const PRESENTATION_DEMOS = [
   { id: 'chaos-event', label: 'Chaos Event', outcome: CHAOS_EVENT_PRESENTATION },
   { id: 'chaos-core', label: 'Chaos Core', outcome: CHAOS_CORE_PRESENTATION },
   { id: 'chaos-run', label: 'Chaos Run', outcome: CHAOS_RUN_PRESENTATION },
-  { id: 'full-chaos-flow', label: 'Full Chaos flow', outcome: FULL_CHAOS_PRESENTATION }
+  { id: 'full-chaos-flow', label: 'Full Chaos flow', outcome: FULL_CHAOS_PRESENTATION },
+  { id: 'parsed-stake-round', label: 'Parsed Stake round', outcome: PARSED_STAKE_ROUND_PRESENTATION }
 ] as const;
 
 for (const demo of PRESENTATION_DEMOS) {

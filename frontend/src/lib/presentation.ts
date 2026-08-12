@@ -47,6 +47,22 @@ export type ChaosRunPresentation = {
   rounds: ChaosRunRoundPresentation[];
 };
 
+export type ReplayAuditMetadata = {
+  serverSeedHash?: string;
+  clientSeed?: string;
+  nonce?: number;
+};
+
+export type ReplayMetadata = {
+  roundId: string;
+  simulationId: string | number;
+  mode: string;
+  payoutMultiplier: number;
+  capped: boolean;
+  eventContractVersion: string;
+  audit?: ReplayAuditMetadata;
+};
+
 export type SpinPresentationOutcome = {
   id: string;
   base: PresentationSegment;
@@ -56,6 +72,7 @@ export type SpinPresentationOutcome = {
   totalWin: number;
   finalChaosEnergy: number;
   finalBoard: Board;
+  replay?: ReplayMetadata;
 };
 
 function assertFiniteNonNegative(value: number, label: string): void {
@@ -74,6 +91,17 @@ function assertFeature(feature: FeaturePresentation, label: string): void {
   assertPlaybackSequence(feature.sequence);
   assertFiniteNonNegative(feature.winAfter, `${label}.winAfter`);
   assertEnergy(feature.chaosEnergyAfter, `${label}.chaosEnergyAfter`);
+}
+
+function assertReplayMetadata(replay: ReplayMetadata, label: string): void {
+  if (!replay.roundId.trim()) throw new Error(`${label}.roundId is required`);
+  if (!String(replay.simulationId).trim()) throw new Error(`${label}.simulationId is required`);
+  if (!replay.mode.trim()) throw new Error(`${label}.mode is required`);
+  if (!replay.eventContractVersion.trim()) throw new Error(`${label}.eventContractVersion is required`);
+  assertFiniteNonNegative(replay.payoutMultiplier, `${label}.payoutMultiplier`);
+  if (replay.audit?.nonce !== undefined && (!Number.isInteger(replay.audit.nonce) || replay.audit.nonce < 0)) {
+    throw new Error(`${label}.audit.nonce must be a non-negative integer`);
+  }
 }
 
 export function assertSpinPresentationOutcome(outcome: SpinPresentationOutcome): void {
@@ -125,6 +153,7 @@ export function assertSpinPresentationOutcome(outcome: SpinPresentationOutcome):
   assertFiniteNonNegative(outcome.totalWin, `${outcome.id}.totalWin`);
   assertEnergy(outcome.finalChaosEnergy, `${outcome.id}.finalChaosEnergy`);
   assertBoard(outcome.finalBoard, `${outcome.id}.finalBoard`);
+  if (outcome.replay) assertReplayMetadata(outcome.replay, `${outcome.id}.replay`);
 
   if (Math.abs(previousWin - outcome.totalWin) > 1e-9) {
     throw new Error(`${outcome.id}.totalWin must equal the final cumulative presentation win`);
