@@ -314,6 +314,12 @@
     renderBoard(board);
   }
 
+  export function cancelPlayback(): void {
+    playbackGeneration += 1;
+    playing = false;
+    if (currentBoard) renderBoard(currentBoard);
+  }
+
   export async function playSequence(
     sequence: PlaybackSequence,
     options: PlaybackOptions = {}
@@ -333,15 +339,19 @@
         if (generation !== playbackGeneration) return;
         renderBoard(cascade.boardBefore);
         await options.onPhase?.('match', cascade);
+        if (generation !== playbackGeneration) return;
         await animateHighlight(cascade, generation, motionScale);
         if (generation !== playbackGeneration) return;
         await options.onPhase?.('explosion', cascade);
+        if (generation !== playbackGeneration) return;
         await animateRemoval(cascade, generation, motionScale);
         if (generation !== playbackGeneration) return;
         await options.onPhase?.('cascade', cascade);
+        if (generation !== playbackGeneration) return;
         await animateGravity(cascade, generation, motionScale);
         if (generation !== playbackGeneration) return;
         await options.onCascadeComplete?.(cascade);
+        if (generation !== playbackGeneration) return;
         await pause(90 * motionScale, generation);
       }
     } finally {
