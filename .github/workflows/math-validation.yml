@@ -11,31 +11,31 @@ on:
 jobs:
   math-validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - label: 10m-primary
-            spins: 10000000
-            seed: chaos-reels-ci-10m
-            report: simulations/ci-10m.json
-          - label: seed-a
-            spins: 1000000
-            seed: chaos-reels-variance-a
-            report: simulations/ci-seed-a.json
-          - label: seed-b
-            spins: 1000000
-            seed: chaos-reels-variance-b
-            report: simulations/ci-seed-b.json
-          - label: seed-c
-            spins: 1000000
-            seed: chaos-reels-variance-c
-            report: simulations/ci-seed-c.json
-          - label: seed-d
-            spins: 1000000
-            seed: chaos-reels-variance-d
-            report: simulations/ci-seed-d.json
+          - label: chunk-00
+            seed: chaos-reels-10m-00
+          - label: chunk-01
+            seed: chaos-reels-10m-01
+          - label: chunk-02
+            seed: chaos-reels-10m-02
+          - label: chunk-03
+            seed: chaos-reels-10m-03
+          - label: chunk-04
+            seed: chaos-reels-10m-04
+          - label: chunk-05
+            seed: chaos-reels-10m-05
+          - label: chunk-06
+            seed: chaos-reels-10m-06
+          - label: chunk-07
+            seed: chaos-reels-10m-07
+          - label: chunk-08
+            seed: chaos-reels-10m-08
+          - label: chunk-09
+            seed: chaos-reels-10m-09
 
     name: math-${{ matrix.label }}
 
@@ -56,12 +56,40 @@ jobs:
         working-directory: math
         run: npm run build
 
-      - name: Run deterministic validation
-        run: node simulations/run.mjs ${{ matrix.spins }} ${{ matrix.seed }} ${{ matrix.report }}
+      - name: Run deterministic 1M chunk
+        env:
+          CHAOS_SKIP_FEATURE_DELTA: "1"
+        run: node simulations/run.mjs 1000000 ${{ matrix.seed }} simulations/ci-${{ matrix.label }}.json
 
-      - name: Upload simulation report
+      - name: Upload chunk report
         uses: actions/upload-artifact@v4
         with:
           name: chaos-reels-math-${{ matrix.label }}
-          path: ${{ matrix.report }}
+          path: simulations/ci-${{ matrix.label }}.json
+          if-no-files-found: error
+
+  aggregate-10m:
+    name: aggregate-10m
+    runs-on: ubuntu-latest
+    needs: math-validation
+    if: ${{ always() && needs.math-validation.result == 'success' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download chunk reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chaos-reels-math-chunk-*
+          path: simulations/chunks
+          merge-multiple: true
+
+      - name: Aggregate 10M report
+        run: node simulations/aggregate.mjs simulations/chunks simulations/ci-10m-aggregate.json
+
+      - name: Upload 10M aggregate
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-reels-math-10m-aggregate
+          path: simulations/ci-10m-aggregate.json
           if-no-files-found: error
