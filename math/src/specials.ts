@@ -3,6 +3,7 @@ import { drawMultiplierValue, type RandomSource } from "./rng.js";
 import type {
   Board,
   BombActivation,
+  ChaosSymbolActivation,
   ClusterWin,
   MultiplierActivation,
   Position,
@@ -73,6 +74,30 @@ export function findActivatedMultipliers(
   }));
 }
 
+export function findActivatedChaosSymbols(
+  board: Board,
+  clusters: ClusterWin[],
+  bombs: BombActivation[],
+): ChaosSymbolActivation[] {
+  const referenceCells = uniquePositions([
+    ...clusters.flatMap((cluster) => cluster.cells),
+    ...bombs.flatMap((bomb) => bomb.blastCells),
+  ]);
+  const activations: ChaosSymbolActivation[] = [];
+
+  for (let row = 0; row < BOARD_SIZE; row += 1) {
+    for (let col = 0; col < BOARD_SIZE; col += 1) {
+      if (board[row]?.[col] !== "chaos") continue;
+      const isAdjacent = referenceCells.some(
+        (cell) => Math.abs(cell.row - row) <= 1 && Math.abs(cell.col - col) <= 1,
+      );
+      if (isAdjacent) activations.push({ position: { row, col } });
+    }
+  }
+
+  return activations;
+}
+
 export function combinedSpecialMultiplier(activations: MultiplierActivation[]): number {
   return activations.reduce((product, activation) => product * activation.value, 1);
 }
@@ -80,9 +105,11 @@ export function combinedSpecialMultiplier(activations: MultiplierActivation[]): 
 export function buildRemovalMask(
   clusters: ClusterWin[],
   bombs: BombActivation[],
+  chaosSymbols: ChaosSymbolActivation[] = [],
 ): Position[] {
   return uniquePositions([
     ...clusters.flatMap((cluster) => cluster.cells),
     ...bombs.flatMap((bomb) => bomb.blastCells),
+    ...chaosSymbols.map((activation) => activation.position),
   ]);
 }
