@@ -90,9 +90,10 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// Two 10M samples at scale 11.1 averaged ~96.21% RTP. Frequencies remained stable,
-// so 10.8 is a conservative isolated EV adjustment for fresh out-of-sample validation.
-export const CHAOS_EVENT_PAYOUT_SCALE = 10.8;
+// Scale 10.8 produced 96.3295% on a fresh 10M sample. Using the measured event-EV
+// slope puts the neutral point near 10.37; 10.4 is intentionally rounded and must
+// pass an independent 10M sample before the v0.3 math is frozen.
+export const CHAOS_EVENT_PAYOUT_SCALE = 10.4;
 
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
 export const CHAOS_RUN_STARTING_LIVES = 3;
