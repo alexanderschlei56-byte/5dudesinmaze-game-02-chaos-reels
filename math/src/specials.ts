@@ -1,0 +1,88 @@
+import { BOARD_SIZE } from "./config.js";
+import { drawMultiplierValue, type RandomSource } from "./rng.js";
+import type {
+  Board,
+  BombActivation,
+  ClusterWin,
+  MultiplierActivation,
+  Position,
+} from "./types.js";
+
+function positionIndex(position: Position): number {
+  return position.row * BOARD_SIZE + position.col;
+}
+
+function sortPositions(positions: Position[]): Position[] {
+  return [...positions].sort((a, b) => positionIndex(a) - positionIndex(b));
+}
+
+export function uniquePositions(positions: Position[]): Position[] {
+  const seen = new Set<number>();
+  const unique: Position[] = [];
+  for (const position of positions) {
+    const index = positionIndex(position);
+    if (seen.has(index)) continue;
+    seen.add(index);
+    unique.push(position);
+  }
+  return sortPositions(unique);
+}
+
+export function findTriggeredBombs(board: Board, clusters: ClusterWin[]): BombActivation[] {
+  const clusterCells = clusters.flatMap((cluster) => cluster.cells);
+  const bombs: BombActivation[] = [];
+
+  for (let row = 0; row < BOARD_SIZE; row += 1) {
+    for (let col = 0; col < BOARD_SIZE; col += 1) {
+      if (board[row]?.[col] !== "bomb") continue;
+      const isAdjacent = clusterCells.some(
+        (cell) => Math.abs(cell.row - row) <= 1 && Math.abs(cell.col - col) <= 1,
+      );
+      if (!isAdjacent) continue;
+
+      const blastCells: Position[] = [];
+      for (let dr = -1; dr <= 1; dr += 1) {
+        for (let dc = -1; dc <= 1; dc += 1) {
+          const blastRow = row + dr;
+          const blastCol = col + dc;
+          if (blastRow < 0 || blastRow >= BOARD_SIZE || blastCol < 0 || blastCol >= BOARD_SIZE) continue;
+          blastCells.push({ row: blastRow, col: blastCol });
+        }
+      }
+
+      bombs.push({ position: { row, col }, blastCells: sortPositions(blastCells) });
+    }
+  }
+
+  return bombs;
+}
+
+export function findActivatedMultipliers(
+  board: Board,
+  bombs: BombActivation[],
+  rng: RandomSource,
+): MultiplierActivation[] {
+  const blastCells = uniquePositions(bombs.flatMap((bomb) => bomb.blastCells));
+  const multiplierPositions = blastCells.filter(
+    (position) => board[position.row]?.[position.col] === "multiplier",
+  );
+
+  return multiplierPositions.map((position) => ({
+    position,
+    value: drawMultiplierValue(rng),
+  }));
+}
+
+export function combinedSpecialMultiplier(activations: MultiplierActivation[]): number {
+  return activations.reduce((product, activation) => product * activation.value, 1);
+}
+
+export function buildRemovalMask(
+  clusters: ClusterWin[],
+  bombs: BombActivation[],
+): Position[] {
+  return uniquePositions([
+    ...clusters.flatMap((cluster) => cluster.cells),
+    ...bombs.flatMap((bomb) => bomb.blastCells),
+  ]);
+}
