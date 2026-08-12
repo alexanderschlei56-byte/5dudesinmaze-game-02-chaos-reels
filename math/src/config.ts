@@ -90,9 +90,10 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// 1M CI at scale 8.9 produced 95.7712% RTP. The event scale is the isolated EV
-// tuning knob, so 9.2 raises return without changing board, hit-rate or trigger math.
-export const CHAOS_EVENT_PAYOUT_SCALE = 9.2;
+// 10M multi-seed validation at scale 9.2 produced 94.6175% RTP. Frequencies and
+// base math were stable, so only event EV is retuned. 11.1 is the rounded 10M
+// calibration value; independent 10M validation must confirm it before freeze.
+export const CHAOS_EVENT_PAYOUT_SCALE = 11.1;
 
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
 export const CHAOS_RUN_STARTING_LIVES = 3;
