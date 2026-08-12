@@ -17,25 +17,25 @@ jobs:
       matrix:
         include:
           - label: chunk-00
-            seed: chaos-reels-10m-00
+            seed: chaos-reels-10m-v2-00
           - label: chunk-01
-            seed: chaos-reels-10m-01
+            seed: chaos-reels-10m-v2-01
           - label: chunk-02
-            seed: chaos-reels-10m-02
+            seed: chaos-reels-10m-v2-02
           - label: chunk-03
-            seed: chaos-reels-10m-03
+            seed: chaos-reels-10m-v2-03
           - label: chunk-04
-            seed: chaos-reels-10m-04
+            seed: chaos-reels-10m-v2-04
           - label: chunk-05
-            seed: chaos-reels-10m-05
+            seed: chaos-reels-10m-v2-05
           - label: chunk-06
-            seed: chaos-reels-10m-06
+            seed: chaos-reels-10m-v2-06
           - label: chunk-07
-            seed: chaos-reels-10m-07
+            seed: chaos-reels-10m-v2-07
           - label: chunk-08
-            seed: chaos-reels-10m-08
+            seed: chaos-reels-10m-v2-08
           - label: chunk-09
-            seed: chaos-reels-10m-09
+            seed: chaos-reels-10m-v2-09
 
     name: math-${{ matrix.label }}
 
