@@ -197,7 +197,6 @@
       await presentAndSettle(result.outcome, startedAt);
     } catch (error) {
       runtimeError = error instanceof Error ? error.message : String(error);
-      connectionMode = connectionMode === 'booting' ? 'error' : connectionMode;
       console.error('Stake spin failed', error);
     } finally {
       networkBusy = false;
