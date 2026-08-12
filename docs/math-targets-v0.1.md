@@ -13,32 +13,35 @@ Status: development targets, not certified production math.
 - CHAOS CORE target frequency: **1 / 750–1,500 spins**
 - CHAOS RUN target frequency: **1 / 200–300 spins**
 
-## Base-game budget for v0.1
+## Layered development targets
 
-The first engine deliberately resolves only normal-symbol clusters plus cascade chain multipliers. Wild, Bomb, Chaos and Multiplier symbols can appear on the board but do not yet execute special behavior.
+The project is calibrated in measurable layers rather than forcing the final RTP in one step.
 
-Base-game RTP target for this stage: **~56%**.
+### v0.1 normal-cluster benchmark
 
-This leaves roughly 40 RTP percentage points available for the later feature layers. Their exact split is intentionally not frozen until 5DU-45 and 5DU-46 are simulated independently.
+The original v0.1 symbol weights treated special symbols as blockers. With chain multipliers already active, the 1,000,000-spin benchmark was:
 
-## v0.1 benchmark
-
-Deterministic simulation using seed prefix `chaos-reels-v0.1`, 1,000,000 spins, 1 unit bet per spin:
-
-- Total win: **560,110.00195 units**
-- Base RTP: **56.0110%**
-- Base hit rate: **18.799%**
+- RTP: **56.0110%**
+- Hit rate: **18.799%**
 - Average cascades/spin: **0.206452**
-- Average win on winning spin: **2.97947×**
+- Average win on a winning spin: **2.97947×**
 - Maximum observed win: **57.87×**
-- Chain-7 threshold hits in this sample: **0**
 
-The missing hit-rate and feature frequency are expected to come from later Wild/Bomb/Multiplier and Chaos mechanics. Chain 7 alone is intentionally not relied upon as the primary Chaos trigger.
+This remains a useful historical base benchmark, but it is not the final pre-Chaos RTP target.
+
+### v0.2 pre-Chaos layer
+
+v0.2 rebalances symbol weights and activates Wild/Bomb/Multiplier. The current reference calibration is approximately **78–79% RTP** before Chaos Meter, Chaos Events, CHAOS CORE and CHAOS RUN.
+
+That intentionally leaves roughly **17–18 RTP percentage points** for the remaining Chaos/bonus systems on the path to the 96.00% final target.
+
+Chain 7+ remains an extreme alternative Chaos trigger. The Chaos Meter introduced in 5DU-46 must carry the intended ~1/80–120 Chaos frequency.
 
 ## Validation ladder
 
-1. 1M spins — rapid tuning
-2. 10M spins — distribution and feature-frequency tuning
-3. 100M spins — final statistical validation before release math is frozen
+1. 100k–250k spins — rapid calibration while feature rules are moving
+2. 1M spins — freeze-check after each major math layer
+3. 10M spins — distribution, volatility and feature-frequency tuning
+4. 100M spins — final statistical validation before release math is frozen
 
 Track RTP, hit rate, cascade distribution, feature frequencies, payout buckets, tail risk, maximum observed win and Max-Win frequency at every stage.
