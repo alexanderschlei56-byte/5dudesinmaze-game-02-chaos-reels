@@ -1,0 +1,85 @@
+.integration-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  background: rgba(13,18,31,.8);
+  color: rgba(247,248,255,.66);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .11em;
+  white-space: nowrap;
+}
+.integration-badge.stake { border-color: rgba(89,217,142,.36); }
+.integration-badge.replay { border-color: rgba(80,183,255,.4); }
+
+.error-banner {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 12px;
+  width: min(620px, 92%);
+  display: grid;
+  gap: 4px;
+  transform: translateX(-50%);
+  padding: 10px 12px;
+  border: 1px solid rgba(244,91,105,.55);
+  border-radius: 12px;
+  background: rgba(42,12,20,.94);
+  box-shadow: 0 16px 44px rgba(0,0,0,.38);
+}
+.error-banner strong { font-size: 10px; letter-spacing: .1em; }
+.error-banner span { color: rgba(255,222,226,.82); font-size: 11px; line-height: 1.35; }
+
+.net-position {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+.net-position span { font-size: 8px; letter-spacing: .12em; opacity: .5; }
+.net-position strong { font-size: 11px; }
+
+.replay-amount { align-items: center; text-align: center; }
+.hud.replay-mode { grid-template-columns: 1fr auto auto 1fr; }
+
+.dev-scenario {
+  position: absolute;
+  z-index: 9;
+  left: var(--safe-left);
+  bottom: calc(var(--safe-bottom) + 76px);
+  width: min(250px, calc(100vw - var(--safe-left) - var(--safe-right)));
+  padding: 9px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 10px;
+  background: rgba(9,13,24,.94);
+}
+.dev-scenario label { display: grid; gap: 5px; }
+.dev-scenario span { font-size: 8px; letter-spacing: .12em; opacity: .55; }
+.dev-scenario select {
+  width: 100%;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: #111626;
+  color: #f7f8ff;
+  font-size: 11px;
+}
+
+@media (max-width: 620px) {
+  .integration-badge { display: none; }
+  .error-banner { bottom: 6px; }
+  .dev-scenario { bottom: calc(var(--safe-bottom) + 116px); }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .net-position { position: static; flex-direction: column; align-items: center; gap: 1px; padding: 0; }
+  .dev-scenario { left: 6px; bottom: 6px; width: 190px; }
+  .error-banner { left: 6px; bottom: 6px; width: min(52vw, 460px); transform: none; }
+}

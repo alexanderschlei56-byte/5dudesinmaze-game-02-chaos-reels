@@ -22,6 +22,7 @@ export type PresentationSnapshot = {
 
 export type PlayOptions = {
   motionScale?: number;
+  minimumDurationMs?: number;
 };
 
 const ALLOWED_TRANSITIONS: Record<PresentationState, readonly PresentationState[]> = {
@@ -145,6 +146,8 @@ export class SpinPresentationMachine {
 
     assertSpinPresentationOutcome(outcome);
     const motionScale = Math.max(0, options.motionScale ?? 1);
+    const minimumDurationMs = Math.max(0, options.minimumDurationMs ?? 0);
+    const roundPresentationStartedAt = performance.now();
 
     try {
       this.patch({ ...EMPTY_SNAPSHOT, busy: true });
@@ -182,6 +185,9 @@ export class SpinPresentationMachine {
           await delay(80 * motionScale);
         }
       }
+
+      const elapsedBeforeResult = performance.now() - roundPresentationStartedAt;
+      await delay(Math.max(0, minimumDurationMs - elapsedBeforeResult));
 
       this.transition('settle');
       this.board.showBoard(outcome.finalBoard);
