@@ -44,11 +44,11 @@ export function resolveDefaultBet(config: AuthenticateConfig): number {
 }
 
 export function formatStakeAmount(balance: Balance): string {
-  return DisplayAmount(balance, { trimDecimalForIntegers: false });
+  return DisplayAmount(balance);
 }
 
 export function formatStakeBet(amount: number, balance: Balance): string {
-  return DisplayAmount({ amount, currency: balance.currency }, { trimDecimalForIntegers: false });
+  return DisplayAmount({ amount, currency: balance.currency });
 }
 
 export class StakeSession {
