@@ -1,5 +1,6 @@
 <script lang="ts">
   import BoardStage from './lib/BoardStage.svelte';
+  import { RENDERER_DEMO_SEQUENCE } from './lib/mockOutcome';
   import { BET_LEVELS, type HudState } from './lib/types';
 
   let hud: HudState = {
@@ -13,6 +14,11 @@
   };
 
   let showInfo = false;
+  let boardStage: { playSequence: typeof playRendererSequence } | undefined;
+
+  async function playRendererSequence() {
+    await boardStage?.playSequence(RENDERER_DEMO_SEQUENCE);
+  }
 
   function changeBet(direction: -1 | 1) {
     const current = BET_LEVELS.findIndex((value) => value === hud.bet);
@@ -20,12 +26,16 @@
     hud = { ...hud, bet: BET_LEVELS[next] ?? hud.bet };
   }
 
-  function mockSpin() {
+  async function mockSpin() {
     if (hud.spinning) return;
     hud = { ...hud, spinning: true, win: 0, chain: 0 };
-    window.setTimeout(() => {
-      hud = { ...hud, spinning: false, win: 2.4, chain: 2, chaosEnergy: 48 };
-    }, 650);
+
+    try {
+      await playRendererSequence();
+      hud = { ...hud, win: 2.4, chain: 2, chaosEnergy: 48 };
+    } finally {
+      hud = { ...hud, spinning: false };
+    }
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -33,7 +43,7 @@
     const target = event.target as HTMLElement | null;
     if (target?.matches('input, textarea, select, button')) return;
     event.preventDefault();
-    mockSpin();
+    void mockSpin();
   }
 </script>
 
@@ -76,7 +86,7 @@
       <strong>{hud.chain > 0 ? `×${hud.chain}` : '—'}</strong>
     </div>
     <div class="board-frame">
-      <BoardStage />
+      <BoardStage bind:this={boardStage} initialBoard={RENDERER_DEMO_SEQUENCE.initialBoard} />
     </div>
   </section>
 
@@ -89,7 +99,7 @@
       <button type="button" aria-label="Increase bet" onclick={() => changeBet(1)}>+</button>
     </div>
 
-    <button class="spin-button" type="button" disabled={hud.spinning} onclick={mockSpin}>
+    <button class="spin-button" type="button" disabled={hud.spinning} onclick={() => void mockSpin()}>
       <span>{hud.spinning ? '...' : 'SPIN'}</span>
     </button>
 
