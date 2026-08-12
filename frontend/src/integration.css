@@ -1,0 +1,141 @@
+.integration-panel {
+  overflow: hidden;
+}
+
+.integration-panel > div {
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.info-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 14px 0 16px;
+}
+
+.info-tabs button {
+  min-width: 0;
+  padding: 8px 5px;
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+
+.info-tabs button.active {
+  border-color: rgba(124, 92, 255, .72);
+  background: rgba(78, 57, 174, .62);
+}
+
+.facts {
+  display: grid;
+  gap: 8px !important;
+  margin: 0 0 16px;
+}
+
+.facts div {
+  padding-bottom: 7px !important;
+}
+
+.facts dd {
+  max-width: 58%;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.rules-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  color: rgba(247,248,255,.72);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.chain-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.chain-list span {
+  padding: 5px 7px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 8px;
+  background: rgba(255,255,255,.035);
+  font-size: 10px;
+}
+
+.muted-copy {
+  margin: 0 0 12px;
+  font-size: 11px;
+}
+
+.paytable-wrap {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 10px;
+}
+
+.paytable {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.paytable th,
+.paytable td {
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+  border-right: 1px solid rgba(255,255,255,.05);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.paytable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #111626;
+  color: rgba(247,248,255,.62);
+  font-weight: 600;
+}
+
+.paytable th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #111626;
+  text-align: left;
+}
+
+.settings-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.settings-actions button {
+  width: 100%;
+}
+
+.replay-facts dd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+}
+
+@media (max-width: 420px) {
+  .integration-panel {
+    inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    width: auto;
+  }
+
+  .info-tabs {
+    grid-template-columns: 1fr 1fr;
+  }
+}

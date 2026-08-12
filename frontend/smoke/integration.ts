@@ -1,0 +1,90 @@
+import { createMockRgsTransport } from '../src/lib/mockRgs';
+import type { Board, PlaybackOptions, PlaybackSequence } from '../src/lib/outcome';
+import { StakeRgsClient, type StakeLaunchParams } from '../src/lib/rgs';
+import { StakeGameSession } from '../src/lib/stakeSession';
+import { SpinPresentationMachine, type BoardPlaybackPort, type PresentationSnapshot } from '../src/lib/stateMachine';
+
+const launch: StakeLaunchParams = {
+  sessionID: 'ci-smoke-session',
+  lang: 'en',
+  device: 'desktop',
+  rgsUrl: 'https://mock.rgs.local'
+};
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(`Integration smoke assertion failed: ${message}`);
+}
+
+class InstantBoardPort implements BoardPlaybackPort {
+  board: Board | null = null;
+
+  showBoard(board: Board): void {
+    this.board = board;
+  }
+
+  async playSequence(sequence: PlaybackSequence, options: PlaybackOptions = {}): Promise<void> {
+    this.board = sequence.initialBoard;
+    for (const [index, cascade] of sequence.cascades.entries()) {
+      options.hooks?.onCascadeStart?.(cascade, index);
+      options.hooks?.onHighlightComplete?.(cascade, index);
+      options.hooks?.onRemovalComplete?.(cascade, index);
+      this.board = cascade.boardAfterRefill;
+      options.hooks?.onGravityComplete?.(cascade, index);
+    }
+  }
+}
+
+async function runFreshRoundSmoke(): Promise<void> {
+  const client = new StakeRgsClient(launch, createMockRgsTransport());
+  const session = new StakeGameSession(client);
+  const initialized = await session.initialize();
+
+  assert(initialized.balance.amount === 1_000_000_000, 'authenticate balance should be 1000.000000');
+  assert(initialized.balance.currency === 'EUR', 'authenticate currency should be EUR');
+  assert(initialized.activeRound === null, 'fresh authenticate must not return an active round');
+  assert(initialized.config.betLevels.includes(1_000_000), '1.000000 bet level should be available');
+
+  const result = await session.play(1_000_000, 'BASE');
+  assert(result.round.active, 'mock play should return an active round');
+  assert(result.balance.amount === 999_000_000, 'play should debit the base bet before settlement');
+  assert(result.outcome.replay?.roundId === '51001', 'parsed outcome should preserve RGS betID as round ID');
+  assert(result.outcome.replay?.payoutMultiplier === 820, 'parsed outcome should preserve 8.20x payout multiplier');
+
+  const board = new InstantBoardPort();
+  const snapshots: PresentationSnapshot[] = [];
+  const machine = new SpinPresentationMachine(board, (snapshot) => snapshots.push(snapshot));
+  await machine.play(result.outcome, { motionScale: 0 });
+
+  assert(machine.current.state === 'idle', 'presentation must return to idle');
+  assert(machine.current.win === 8.2, 'presentation must end at the RGS supplied total win');
+  assert(snapshots.some((snapshot) => snapshot.state === 'chaos_event'), 'parsed round should traverse chaos_event state');
+  assert(board.board !== null, 'presentation should leave a deterministic final board');
+
+  await session.recordPresentationProgress('presentation_complete');
+  const settled = await session.settleIfActive();
+  assert(settled !== null, 'active round should settle after playback');
+  assert(settled.amount === 1_007_200_000, 'settled balance should include 8.20x payout on 1.00 base bet');
+  assert(!client.isRoundActive(), 'client must mark round inactive after end-round');
+}
+
+async function runResumeSmoke(): Promise<void> {
+  const client = new StakeRgsClient(launch, createMockRgsTransport({ resumeActiveRound: true }));
+  const session = new StakeGameSession(client);
+  const initialized = await session.initialize();
+
+  assert(initialized.activeRound?.active === true, 'authenticate should surface the mock active round');
+  assert(initialized.resumeOutcome !== null, 'active round must parse into a resume presentation');
+  assert(initialized.resumeOutcome?.replay?.roundId === '51001', 'resume outcome must preserve round identity');
+
+  const board = new InstantBoardPort();
+  const machine = new SpinPresentationMachine(board, () => undefined);
+  await machine.play(initialized.resumeOutcome, { motionScale: 0 });
+  const settled = await session.settleIfActive();
+
+  assert(settled !== null, 'resumed active round should be endable after deterministic playback');
+  assert(!client.isRoundActive(), 'resumed round must be inactive after settlement');
+}
+
+await runFreshRoundSmoke();
+await runResumeSmoke();
+console.log('CHAOS REELS Stake integration smoke: PASS');
