@@ -5,6 +5,7 @@ import { simulate, simulateFeatureDelta } from "../math/dist/index.js";
 const spins = Number.parseInt(process.argv[2] ?? "100000", 10);
 const seedPrefix = process.argv[3] ?? "chaos-reels-v0.3";
 const outputPath = process.argv[4];
+const skipFeatureDelta = process.env.CHAOS_SKIP_FEATURE_DELTA === "1";
 
 if (!Number.isInteger(spins) || spins <= 0) {
   throw new Error("Usage: node simulations/run.mjs <positive-spin-count> [seed-prefix] [output.json]");
@@ -13,7 +14,9 @@ if (!Number.isInteger(spins) || spins <= 0) {
 const startedAt = new Date();
 const summary = simulate(spins, seedPrefix);
 const featureDeltaSpins = Math.min(spins, 1_000_000);
-const featureDelta = simulateFeatureDelta(featureDeltaSpins, `${seedPrefix}-feature-delta`);
+const featureDelta = skipFeatureDelta
+  ? null
+  : simulateFeatureDelta(featureDeltaSpins, `${seedPrefix}-feature-delta`);
 const finishedAt = new Date();
 
 const report = {
