@@ -1,0 +1,76 @@
+{
+  "engineVersion": "0.3.0",
+  "seedPrefix": "chaos-reels-ci-1m",
+  "spins": 1000000,
+  "summary": {
+    "rtp": 0.9601140648483654,
+    "hitRate": 0.226541,
+    "averageCascadesPerSpin": 0.258788,
+    "averageWinOnWinningSpin": 4.238147023489635,
+    "chaosThresholdRate": 0.009545,
+    "chaosRunRate": 0.004153,
+    "chaosCoreRate": 0.00123,
+    "wildClusterSpinRate": 0.02752,
+    "bombActivationSpinRate": 0.06385,
+    "multiplierActivationSpinRate": 0.005572,
+    "averageBombActivationsPerSpin": 0.076293,
+    "averageMultiplierActivationsPerSpin": 0.005847,
+    "averageChaosMeter": 7.383773,
+    "baseRtp": 0.7864967989489083,
+    "chaosEventRtp": 0.07047875418000048,
+    "chaosRunRtp": 0.08466858427499936,
+    "chaosCoreRtp": 0.01846992744500011,
+    "cascadeHistogram": {
+      "0": 774098,
+      "1": 196903,
+      "2": 25533,
+      "3": 3095,
+      "4": 325,
+      "5": 42,
+      "6": 4
+    },
+    "chaosEventHistogram": {
+      "nuke": 2958,
+      "mutation": 2196,
+      "chaos_swap": 1524,
+      "gravity_flip": 1856,
+      "chain_reactor": 1016,
+      "overcharge": 483
+    },
+    "chaosCoreHistogram": {
+      "board_rebuild": 358,
+      "wild_burst": 571,
+      "chaos_run": 57,
+      "double_chaos": 244
+    },
+    "winBandRates": {
+      "atLeast1x": 0.226541,
+      "atLeast10x": 0.012146,
+      "atLeast25x": 0.003037,
+      "atLeast50x": 0.001336,
+      "atLeast100x": 0.000464,
+      "atLeast250x": 0.000057,
+      "atLeast500x": 0.000011,
+      "atLeast1000x": 0.000002
+    },
+    "maxObservedWin": 1215.3825249999998
+  },
+  "featureDelta": {
+    "baseRtpWithoutSpecials": 0.65083354039955,
+    "preChaosRtpWithSpecials": 0.7828102870489276,
+    "specialsRtpDelta": 0.13197674664937764,
+    "baseHitRateWithoutSpecials": 0.209394,
+    "preChaosHitRateWithSpecials": 0.225811,
+    "baseAverageCascadesWithoutSpecials": 0.233196,
+    "preChaosAverageCascadesWithSpecials": 0.258038
+  },
+  "calibration": {
+    "basePayoutScale": 12.86,
+    "chaosEventPayoutScale": 9.2,
+    "chaosRunPayoutScale": 5.5,
+    "chaosRunTriggerRateAfterChaos": 0.42,
+    "chaosCoreTriggerRate": 0.00125,
+    "chaosMeterThreshold": 100
+  },
+  "status": "development calibration; 10M and 100M validation still required"
+}
