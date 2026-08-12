@@ -1,18 +1,25 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import BoardStage from './lib/BoardStage.svelte';
-  import { RENDERER_DEMO_SEQUENCE } from './lib/mockOutcome';
-  import type { PlaybackOptions, PlaybackSequence } from './lib/outcome';
+  import { PRESENTATION_DEMO_OUTCOME } from './lib/mockPresentation';
+  import type { Board, PlaybackOptions, PlaybackSequence } from './lib/outcome';
+  import {
+    PresentationMachine,
+    type PresentationSnapshot
+  } from './lib/presentationMachine';
   import { BET_LEVELS, type HudState } from './lib/types';
 
   type BoardStageApi = {
+    showBoard: (board: Board) => void;
     playSequence: (sequence: PlaybackSequence, options?: PlaybackOptions) => Promise<void>;
+    cancelPlayback: () => void;
   };
 
   let hud: HudState = {
     balance: 1000,
     bet: 1,
     win: 0,
-    chaosEnergy: 36,
+    chaosEnergy: 0,
     chain: 0,
     soundEnabled: true,
     spinning: false
@@ -20,27 +27,58 @@
 
   let showInfo = false;
   let boardStage: BoardStageApi | undefined;
+  let machine: PresentationMachine | undefined;
+  let presentation: PresentationSnapshot = { state: 'idle' };
 
-  async function playRendererSequence() {
-    await boardStage?.playSequence(RENDERER_DEMO_SEQUENCE);
+  function sleep(milliseconds: number): Promise<void> {
+    return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+  }
+
+  function syncPresentation(snapshot: PresentationSnapshot) {
+    presentation = snapshot;
+    const isIdle = snapshot.state === 'idle';
+
+    hud = {
+      ...hud,
+      spinning: !isIdle,
+      chain: snapshot.chain ?? (isIdle ? 0 : hud.chain),
+      chaosEnergy: snapshot.chaosMeter ?? hud.chaosEnergy,
+      win: isIdle && snapshot.totalWin !== undefined ? snapshot.totalWin : hud.win
+    };
+  }
+
+  function getMachine(): PresentationMachine {
+    if (!boardStage) throw new Error('Board renderer is not ready');
+    if (machine) return machine;
+
+    machine = new PresentationMachine({
+      showBoard: (board) => boardStage?.showBoard(board),
+      playSequence: async (sequence, options) => {
+        if (!boardStage) throw new Error('Board renderer is not ready');
+        await boardStage.playSequence(sequence, options);
+      },
+      cancelPlayback: () => boardStage?.cancelPlayback(),
+      sleep,
+      onSnapshot: syncPresentation
+    });
+
+    return machine;
   }
 
   function changeBet(direction: -1 | 1) {
+    if (hud.spinning) return;
     const current = BET_LEVELS.findIndex((value) => value === hud.bet);
     const next = Math.min(BET_LEVELS.length - 1, Math.max(0, current + direction));
     hud = { ...hud, bet: BET_LEVELS[next] ?? hud.bet };
   }
 
   async function mockSpin() {
-    if (hud.spinning) return;
-    hud = { ...hud, spinning: true, win: 0, chain: 0 };
+    if (!boardStage) return;
+    const presentationMachine = getMachine();
+    if (presentationMachine.isRunning) return;
 
-    try {
-      await playRendererSequence();
-      hud = { ...hud, win: 2.4, chain: 2, chaosEnergy: 48 };
-    } finally {
-      hud = { ...hud, spinning: false };
-    }
+    hud = { ...hud, win: 0, chain: 0, chaosEnergy: 0 };
+    await presentationMachine.run(PRESENTATION_DEMO_OUTCOME, 0.65);
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -50,6 +88,12 @@
     event.preventDefault();
     void mockSpin();
   }
+
+  function isFeatureState(state: PresentationSnapshot['state']): boolean {
+    return state === 'chaos_ready' || state === 'chaos_event' || state === 'chaos_core' || state === 'chaos_run';
+  }
+
+  onDestroy(() => machine?.cancel());
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -62,6 +106,7 @@
     </div>
 
     <div class="top-actions">
+      <div class="state-badge" aria-live="polite">{presentation.state.replaceAll('_', ' ')}</div>
       <button
         class="icon-button"
         type="button"
@@ -90,18 +135,31 @@
       <span>CHAIN</span>
       <strong>{hud.chain > 0 ? `×${hud.chain}` : '—'}</strong>
     </div>
+
     <div class="board-frame">
-      <BoardStage bind:this={boardStage} initialBoard={RENDERER_DEMO_SEQUENCE.initialBoard} />
+      <BoardStage bind:this={boardStage} initialBoard={PRESENTATION_DEMO_OUTCOME.baseSequence.initialBoard} />
     </div>
+
+    {#if isFeatureState(presentation.state)}
+      <div class="feature-overlay" aria-live="assertive">
+        <span>{presentation.state.replaceAll('_', ' ')}</span>
+        <strong>{presentation.featureLabel ?? 'CHAOS'}</strong>
+        {#if presentation.state === 'chaos_run'}
+          <small>
+            ROUND {presentation.runRound ?? '—'} · LEVEL {presentation.runLevel ?? '—'} · LIVES {presentation.runLives ?? '—'}
+          </small>
+        {/if}
+      </div>
+    {/if}
   </section>
 
   <footer class="hud">
     <div class="stat balance"><span>BALANCE</span><strong>{hud.balance.toFixed(2)}</strong></div>
 
     <div class="bet-control">
-      <button type="button" aria-label="Decrease bet" onclick={() => changeBet(-1)}>−</button>
+      <button type="button" aria-label="Decrease bet" disabled={hud.spinning} onclick={() => changeBet(-1)}>−</button>
       <div class="stat"><span>BET</span><strong>{hud.bet.toFixed(2)}</strong></div>
-      <button type="button" aria-label="Increase bet" onclick={() => changeBet(1)}>+</button>
+      <button type="button" aria-label="Increase bet" disabled={hud.spinning} onclick={() => changeBet(1)}>+</button>
     </div>
 
     <button class="spin-button" type="button" disabled={hud.spinning} onclick={() => void mockSpin()}>
