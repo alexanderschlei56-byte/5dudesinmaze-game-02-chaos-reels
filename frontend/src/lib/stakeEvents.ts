@@ -205,9 +205,9 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
   if (type === 'feature_start') {
     const phase = stringField(record, 'phase', label) as FeaturePhase;
     if (!['chaos_event', 'chaos_core', 'chaos_run_round'].includes(phase)) throw new Error(`${label}.phase is unsupported`);
-    const base = {
+    const base: FeatureStartEvent = {
       index,
-      type,
+      type: 'feature_start',
       phase,
       id: stringField(record, 'id', label),
       label: stringField(record, 'label', label),
