@@ -11,7 +11,34 @@ on:
 jobs:
   math-validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: 10m-primary
+            spins: 10000000
+            seed: chaos-reels-ci-10m
+            report: simulations/ci-10m.json
+          - label: seed-a
+            spins: 1000000
+            seed: chaos-reels-variance-a
+            report: simulations/ci-seed-a.json
+          - label: seed-b
+            spins: 1000000
+            seed: chaos-reels-variance-b
+            report: simulations/ci-seed-b.json
+          - label: seed-c
+            spins: 1000000
+            seed: chaos-reels-variance-c
+            report: simulations/ci-seed-c.json
+          - label: seed-d
+            spins: 1000000
+            seed: chaos-reels-variance-d
+            report: simulations/ci-seed-d.json
+
+    name: math-${{ matrix.label }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,12 +56,12 @@ jobs:
         working-directory: math
         run: npm run build
 
-      - name: Run deterministic 100k validation
-        run: node simulations/run.mjs 100000 chaos-reels-ci-100k simulations/ci-report.json
+      - name: Run deterministic validation
+        run: node simulations/run.mjs ${{ matrix.spins }} ${{ matrix.seed }} ${{ matrix.report }}
 
       - name: Upload simulation report
         uses: actions/upload-artifact@v4
         with:
-          name: chaos-reels-math-report
-          path: simulations/ci-report.json
+          name: chaos-reels-math-${{ matrix.label }}
+          path: ${{ matrix.report }}
           if-no-files-found: error
