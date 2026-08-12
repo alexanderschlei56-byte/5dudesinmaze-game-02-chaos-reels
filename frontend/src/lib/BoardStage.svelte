@@ -174,7 +174,6 @@
 
     return new Promise((resolve) => {
       const started = performance.now();
-
       const frame = (now: number) => {
         if (disposed || generation !== playbackGeneration) {
           resolve();
@@ -191,7 +190,6 @@
         }
         requestAnimationFrame(frame);
       };
-
       requestAnimationFrame(frame);
     });
   }
@@ -323,18 +321,23 @@
 
     const generation = ++playbackGeneration;
     const motionScale = Math.max(0, options.motionScale ?? 1);
+    const hooks = options.hooks;
     playing = true;
 
     try {
       renderBoard(sequence.initialBoard);
       await pause(100 * motionScale, generation);
 
-      for (const cascade of sequence.cascades) {
+      for (const [index, cascade] of sequence.cascades.entries()) {
         if (generation !== playbackGeneration) return;
         renderBoard(cascade.boardBefore);
+        hooks?.onCascadeStart?.(cascade, index);
         await animateHighlight(cascade, generation, motionScale);
+        hooks?.onHighlightComplete?.(cascade, index);
         await animateRemoval(cascade, generation, motionScale);
+        hooks?.onRemovalComplete?.(cascade, index);
         await animateGravity(cascade, generation, motionScale);
+        hooks?.onGravityComplete?.(cascade, index);
         await pause(90 * motionScale, generation);
       }
     } finally {

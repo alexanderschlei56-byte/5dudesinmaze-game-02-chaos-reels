@@ -1,0 +1,214 @@
+import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
+import {
+  assertSpinPresentationOutcome,
+  type PresentationState,
+  type SpinPresentationOutcome
+} from './presentation';
+
+export type BoardPlaybackPort = {
+  showBoard: (board: Board) => void;
+  playSequence: (sequence: PlaybackSequence, options?: PlaybackOptions) => Promise<void>;
+};
+
+export type PresentationSnapshot = {
+  state: PresentationState;
+  busy: boolean;
+  win: number;
+  chain: number;
+  chaosEnergy: number;
+  featureLabel: string | null;
+  error: string | null;
+};
+
+export type PlayOptions = {
+  motionScale?: number;
+};
+
+const ALLOWED_TRANSITIONS: Record<PresentationState, readonly PresentationState[]> = {
+  idle: ['spin_requested'],
+  spin_requested: ['board_drop'],
+  board_drop: ['match', 'chaos_ready', 'settle'],
+  match: ['explosion'],
+  explosion: ['cascade'],
+  cascade: ['chain_update'],
+  chain_update: ['match', 'chaos_ready', 'settle'],
+  chaos_ready: ['chaos_event', 'chaos_core', 'chaos_run', 'settle'],
+  chaos_event: ['chaos_core', 'chaos_run', 'settle'],
+  chaos_core: ['chaos_run', 'settle'],
+  chaos_run: ['settle'],
+  settle: ['idle']
+};
+
+const EMPTY_SNAPSHOT: PresentationSnapshot = {
+  state: 'idle',
+  busy: false,
+  win: 0,
+  chain: 0,
+  chaosEnergy: 0,
+  featureLabel: null,
+  error: null
+};
+
+function delay(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+export class SpinPresentationMachine {
+  private snapshot: PresentationSnapshot = { ...EMPTY_SNAPSHOT };
+
+  constructor(
+    private readonly board: BoardPlaybackPort,
+    private readonly onChange: (snapshot: PresentationSnapshot) => void
+  ) {
+    this.emit();
+  }
+
+  get current(): PresentationSnapshot {
+    return { ...this.snapshot };
+  }
+
+  private emit(): void {
+    this.onChange({ ...this.snapshot });
+  }
+
+  private patch(patch: Partial<PresentationSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...patch };
+    this.emit();
+  }
+
+  private transition(next: PresentationState): void {
+    const allowed = ALLOWED_TRANSITIONS[this.snapshot.state];
+    if (!allowed.includes(next)) {
+      throw new Error(`Illegal presentation transition: ${this.snapshot.state} -> ${next}`);
+    }
+    this.patch({ state: next });
+  }
+
+  private forceState(next: PresentationState): void {
+    this.patch({ state: next });
+  }
+
+  private async playBase(outcome: SpinPresentationOutcome, motionScale: number): Promise<void> {
+    const { sequence } = outcome.base;
+    this.board.showBoard(sequence.initialBoard);
+
+    if (sequence.cascades.length === 0) return;
+
+    await this.board.playSequence(sequence, {
+      motionScale,
+      hooks: {
+        onCascadeStart: (_cascade, index) => {
+          this.transition('match');
+          const meta = outcome.base.cascades[index];
+          if (meta) {
+            this.patch({ chain: meta.chain, featureLabel: `CHAIN ${meta.chain}` });
+          }
+        },
+        onHighlightComplete: () => {
+          this.transition('explosion');
+        },
+        onRemovalComplete: () => {
+          this.transition('cascade');
+        },
+        onGravityComplete: (_cascade, index) => {
+          const meta = outcome.base.cascades[index];
+          this.transition('chain_update');
+          if (meta) {
+            this.patch({
+              win: meta.winAfter,
+              chain: meta.chain,
+              chaosEnergy: meta.chaosEnergyAfter,
+              featureLabel: `CHAIN ${meta.chain}`
+            });
+          }
+        }
+      }
+    });
+  }
+
+  private async playFeature(
+    state: 'chaos_event' | 'chaos_core',
+    feature: NonNullable<SpinPresentationOutcome['chaosEvent']>,
+    motionScale: number
+  ): Promise<void> {
+    this.transition(state);
+    this.patch({ featureLabel: feature.label });
+    await this.board.playSequence(feature.sequence, { motionScale });
+    this.patch({ win: feature.winAfter, chaosEnergy: feature.chaosEnergyAfter });
+  }
+
+  async play(outcome: SpinPresentationOutcome, options: PlayOptions = {}): Promise<void> {
+    if (this.snapshot.state !== 'idle' || this.snapshot.busy) {
+      throw new Error('A spin presentation is already in progress');
+    }
+
+    assertSpinPresentationOutcome(outcome);
+    const motionScale = Math.max(0, options.motionScale ?? 1);
+
+    try {
+      this.patch({ ...EMPTY_SNAPSHOT, busy: true });
+      this.transition('spin_requested');
+      await delay(60 * motionScale);
+
+      this.transition('board_drop');
+      this.patch({ featureLabel: 'SPIN' });
+      await delay(90 * motionScale);
+      await this.playBase(outcome, motionScale);
+
+      const hasFeature = Boolean(outcome.chaosEvent || outcome.chaosCore || outcome.chaosRun);
+      if (hasFeature) {
+        this.transition('chaos_ready');
+        this.patch({ featureLabel: 'CHAOS READY', chain: 0 });
+        await delay(180 * motionScale);
+      }
+
+      if (outcome.chaosEvent) {
+        await this.playFeature('chaos_event', outcome.chaosEvent, motionScale);
+      }
+
+      if (outcome.chaosCore) {
+        await this.playFeature('chaos_core', outcome.chaosCore, motionScale);
+      }
+
+      if (outcome.chaosRun) {
+        this.transition('chaos_run');
+        for (const round of outcome.chaosRun.rounds) {
+          this.patch({
+            featureLabel: `CHAOS RUN · R${round.round} · L${round.level} · ${round.livesAfter} LIFE${round.livesAfter === 1 ? '' : 'S'}`
+          });
+          await this.board.playSequence(round.sequence, { motionScale });
+          this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter });
+          await delay(80 * motionScale);
+        }
+      }
+
+      this.transition('settle');
+      this.board.showBoard(outcome.finalBoard);
+      this.patch({
+        win: outcome.totalWin,
+        chaosEnergy: outcome.finalChaosEnergy,
+        chain: 0,
+        featureLabel: 'RESULT'
+      });
+      await delay(120 * motionScale);
+      this.transition('idle');
+      this.patch({ busy: false, featureLabel: null });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.board.showBoard(outcome.finalBoard);
+      this.forceState('settle');
+      this.patch({
+        busy: true,
+        win: outcome.totalWin,
+        chaosEnergy: outcome.finalChaosEnergy,
+        chain: 0,
+        featureLabel: 'PLAYBACK ERROR',
+        error: message
+      });
+      this.forceState('idle');
+      this.patch({ busy: false });
+      throw error;
+    }
+  }
+}

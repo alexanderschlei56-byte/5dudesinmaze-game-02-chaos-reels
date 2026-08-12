@@ -1,0 +1,132 @@
+import { assertBoard, assertPlaybackSequence, type Board, type PlaybackSequence } from './outcome';
+
+export const PRESENTATION_STATES = [
+  'idle',
+  'spin_requested',
+  'board_drop',
+  'match',
+  'explosion',
+  'cascade',
+  'chain_update',
+  'chaos_ready',
+  'chaos_event',
+  'chaos_core',
+  'chaos_run',
+  'settle'
+] as const;
+
+export type PresentationState = (typeof PRESENTATION_STATES)[number];
+
+export type CascadePresentationMeta = {
+  winAfter: number;
+  chain: number;
+  chaosEnergyAfter: number;
+};
+
+export type PresentationSegment = {
+  sequence: PlaybackSequence;
+  cascades: CascadePresentationMeta[];
+};
+
+export type FeaturePresentation = {
+  id: string;
+  label: string;
+  sequence: PlaybackSequence;
+  winAfter: number;
+  chaosEnergyAfter: number;
+};
+
+export type ChaosRunRoundPresentation = FeaturePresentation & {
+  round: number;
+  level: number;
+  livesAfter: number;
+};
+
+export type ChaosRunPresentation = {
+  id: string;
+  rounds: ChaosRunRoundPresentation[];
+};
+
+export type SpinPresentationOutcome = {
+  id: string;
+  base: PresentationSegment;
+  chaosEvent?: FeaturePresentation;
+  chaosCore?: FeaturePresentation;
+  chaosRun?: ChaosRunPresentation;
+  totalWin: number;
+  finalChaosEnergy: number;
+  finalBoard: Board;
+};
+
+function assertFiniteNonNegative(value: number, label: string): void {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`${label} must be a finite non-negative number`);
+  }
+}
+
+function assertEnergy(value: number, label: string): void {
+  if (!Number.isFinite(value) || value < 0 || value > 100) {
+    throw new Error(`${label} must be between 0 and 100`);
+  }
+}
+
+function assertFeature(feature: FeaturePresentation, label: string): void {
+  assertPlaybackSequence(feature.sequence);
+  assertFiniteNonNegative(feature.winAfter, `${label}.winAfter`);
+  assertEnergy(feature.chaosEnergyAfter, `${label}.chaosEnergyAfter`);
+}
+
+export function assertSpinPresentationOutcome(outcome: SpinPresentationOutcome): void {
+  if (!outcome.id.trim()) throw new Error('Spin presentation outcome requires an id');
+
+  assertPlaybackSequence(outcome.base.sequence);
+  if (outcome.base.cascades.length !== outcome.base.sequence.cascades.length) {
+    throw new Error(`${outcome.id}.base cascade metadata must match renderer cascade count`);
+  }
+
+  let previousWin = 0;
+  outcome.base.cascades.forEach((meta, index) => {
+    assertFiniteNonNegative(meta.winAfter, `${outcome.id}.base.cascades[${index}].winAfter`);
+    if (meta.winAfter < previousWin) {
+      throw new Error(`${outcome.id}.base winAfter must be monotonic`);
+    }
+    if (!Number.isInteger(meta.chain) || meta.chain < 1) {
+      throw new Error(`${outcome.id}.base.cascades[${index}].chain must be a positive integer`);
+    }
+    assertEnergy(meta.chaosEnergyAfter, `${outcome.id}.base.cascades[${index}].chaosEnergyAfter`);
+    previousWin = meta.winAfter;
+  });
+
+  if (outcome.chaosEvent) {
+    assertFeature(outcome.chaosEvent, `${outcome.id}.chaosEvent`);
+    if (outcome.chaosEvent.winAfter < previousWin) throw new Error(`${outcome.id}.chaosEvent win regressed`);
+    previousWin = outcome.chaosEvent.winAfter;
+  }
+
+  if (outcome.chaosCore) {
+    assertFeature(outcome.chaosCore, `${outcome.id}.chaosCore`);
+    if (outcome.chaosCore.winAfter < previousWin) throw new Error(`${outcome.id}.chaosCore win regressed`);
+    previousWin = outcome.chaosCore.winAfter;
+  }
+
+  if (outcome.chaosRun) {
+    for (const [index, round] of outcome.chaosRun.rounds.entries()) {
+      assertFeature(round, `${outcome.id}.chaosRun.rounds[${index}]`);
+      if (!Number.isInteger(round.round) || round.round < 1) throw new Error('CHAOS RUN round must be positive');
+      if (!Number.isInteger(round.level) || round.level < 0) throw new Error('CHAOS RUN level must be non-negative');
+      if (!Number.isInteger(round.livesAfter) || round.livesAfter < 0 || round.livesAfter > 3) {
+        throw new Error('CHAOS RUN livesAfter must be between 0 and 3');
+      }
+      if (round.winAfter < previousWin) throw new Error(`${outcome.id}.chaosRun win regressed`);
+      previousWin = round.winAfter;
+    }
+  }
+
+  assertFiniteNonNegative(outcome.totalWin, `${outcome.id}.totalWin`);
+  assertEnergy(outcome.finalChaosEnergy, `${outcome.id}.finalChaosEnergy`);
+  assertBoard(outcome.finalBoard, `${outcome.id}.finalBoard`);
+
+  if (Math.abs(previousWin - outcome.totalWin) > 1e-9) {
+    throw new Error(`${outcome.id}.totalWin must equal the final cumulative presentation win`);
+  }
+}
