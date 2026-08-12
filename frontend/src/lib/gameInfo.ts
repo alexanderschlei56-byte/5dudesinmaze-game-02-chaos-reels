@@ -31,6 +31,16 @@ export const CHAIN_MULTIPLIERS = [
   { chain: '6+', multiplier: 5 }
 ] as const;
 
+export const SPECIAL_RULES = [
+  'WILD substitutes for normal symbols as dictated by the server outcome.',
+  'BOMB removes its deterministic blast area when activated by the resolved outcome.',
+  'MULTIPLIER values are 2×, 3×, 5×, 10× or 25× and apply only where specified by the server outcome.',
+  'CHAOS symbols charge the per-play Chaos Meter when activated by resolved game events.',
+  'Chaos Events are NUKE, MUTATION, GRAVITY FLIP, CHAOS SWAP, CHAIN REACTOR and OVERCHARGE.',
+  'CHAOS RUN starts with 3 lives; successful resolved rounds preserve a life and the feature is bounded by the server outcome.',
+  'CHAOS CORE outcomes are WILD BURST, BOARD REBUILD, DOUBLE CHAOS or CHAOS RUN.'
+] as const;
+
 export function ruleCopy(socialCasino: boolean): string[] {
   const playWord = socialCasino ? 'play amount' : 'bet';
   return [
@@ -42,4 +52,20 @@ export function ruleCopy(socialCasino: boolean): string[] {
     'The Chaos Meter can trigger Chaos Events. CHAOS CORE and CHAOS RUN appear only when included in the server outcome.',
     `Maximum win is capped at ${MAX_WIN_MULTIPLIER.toLocaleString('en-US')}× the base ${playWord}.`
   ];
+}
+
+export function uiGuide(socialCasino: boolean): string[] {
+  return [
+    `${socialCasino ? 'PLAY' : 'SPIN'} starts one game round when no round is already active.`,
+    `− / + changes the ${socialCasino ? 'play amount' : 'bet'} only among levels supplied by the authenticated RGS session.`,
+    'INFO opens rules, paytable, settings and replay information.',
+    'SOUND enables or disables game audio presentation.',
+    'FAST, when jurisdiction rules allow it, shortens presentation timing only and never changes an outcome.',
+    'Spacebar starts a round only when the jurisdiction does not disable that control.'
+  ];
+}
+
+export function rgsDisclaimer(socialCasino: boolean): string {
+  const playWord = socialCasino ? 'plays' : 'rounds';
+  return `Game results are pre-calculated and supplied by the Remote Game Server. Browser animations are illustrative and do not determine results. If the connection is interrupted, reload the game to finish any incomplete ${playWord}. Malfunction voids affected results. Expected return is calculated over many plays.`;
 }
