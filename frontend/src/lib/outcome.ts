@@ -17,6 +17,7 @@ export type SymbolId = (typeof SYMBOL_IDS)[number];
 export type Cell = SymbolId | null;
 export type Board = Cell[][];
 export type GravityDirection = 'down' | 'up';
+export type PlaybackPhase = 'match' | 'explosion' | 'cascade';
 
 export type Position = {
   row: number;
@@ -40,6 +41,8 @@ export type PlaybackSequence = {
 
 export type PlaybackOptions = {
   motionScale?: number;
+  onPhase?: (phase: PlaybackPhase, cascade: PlaybackCascade) => void | Promise<void>;
+  onCascadeComplete?: (cascade: PlaybackCascade) => void | Promise<void>;
 };
 
 export function positionKey(position: Position): string {
