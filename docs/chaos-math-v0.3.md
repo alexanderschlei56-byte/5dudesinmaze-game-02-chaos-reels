@@ -1,6 +1,6 @@
 # CHAOS REELS — Chaos Math v0.3
 
-Status: implemented development math, pending large-sample tuning in 5DU-47.
+Status: **10M development freeze complete**. Certification-scale 100M verification remains pending in 5DU-47.
 
 ## Design principle
 
@@ -32,7 +32,7 @@ A Chaos symbol activates when it is adjacent (including diagonal adjacency) to t
 
 Chain 7+ remains an automatic alternative Chaos threshold condition.
 
-Preliminary meter modeling puts the intended Chaos trigger around **1 / 90–110 paid spins**. The exact measured frequency is a 5DU-47 output.
+Final v0.3 10M validation measured Chaos at **0.94859% ≈ 1 / 105.42 paid spins**.
 
 ## Chaos Events
 
@@ -71,13 +71,11 @@ Trigger the 3×3 blast area of every Bomb currently present. If no Bomb exists, 
 
 Convert three deterministic normal-symbol cells to Wild and resolve the board. Overcharge receives an additional 2× event payout scale because it is the rarest event.
 
-`CHAOS_EVENT_PAYOUT_SCALE = 10.0` is a v0.3 calibration parameter. It is intentionally isolated so 5DU-47 can tune event EV without changing board probabilities or individual cluster pays.
+`CHAOS_EVENT_PAYOUT_SCALE = 10.4` is the frozen v0.3 development value after repeated 10M multi-seed calibration. It remains isolated from board probabilities and individual cluster pays.
 
 ## CHAOS RUN
 
-A CHAOS RUN can start only after a genuine Chaos trigger. Current trigger probability after Chaos Mode: **42%**.
-
-With an expected Chaos frequency near 1/100, this targets roughly **1 / 200–300 paid spins** for the run.
+A CHAOS RUN can start only after a genuine Chaos trigger. Trigger probability after Chaos Mode: **42%**.
 
 Rules:
 
@@ -97,11 +95,13 @@ Level payout multipliers:
 - Level 3: 2.00×
 - Level 4 / Chaos: 3.00×
 
-The feature uses fresh deterministic 7×7 boards and the same cluster/special resolver. Current global CHAOS RUN scale: **5.5×**. This is an EV calibration parameter for 5DU-47, not a player-selectable setting.
+The feature uses fresh deterministic 7×7 boards and the same cluster/special resolver. Global CHAOS RUN payout scale: **5.5×**.
+
+Final v0.3 10M validation measured CHAOS RUN at **0.40515% ≈ 1 / 246.82 paid spins**.
 
 ## CHAOS CORE
 
-Independent rare signature trigger: **1 / 800 paid spins** in v0.3, inside the design target of 1 / 750–1,500.
+Independent rare signature trigger: **1 / 800 paid spins**.
 
 Outcomes:
 
@@ -118,20 +118,27 @@ Double Chaos executes two complete Chaos Events sequentially, with the second ev
 
 CHAOS RUN starts the same 3-life run model used by a normal Chaos trigger.
 
-## RTP budgeting target
+Final v0.3 10M validation measured CORE at **0.12295% ≈ 1 / 813.34 paid spins**.
 
-The v0.2 pre-Chaos engine was around 78–79% RTP in preliminary calibration. v0.3 is designed so the remaining return is supplied by separately measurable components:
+## 10M RTP freeze
 
-- Chaos Events: target ~7–9 RTP percentage points
-- CHAOS RUN: target ~6–8 points
-- CHAOS CORE: target ~1–2 points
-- Final combined target: 96.00%
+Final independent v4 sample, 10,000,000 paid spins:
 
-These are calibration budgets, not measured final RTP values. 5DU-47 must run the actual TypeScript engine at 1M, 10M and later 100M spins and report component RTPs before any production math is frozen.
+- Base + normal specials: **78.39777%**
+- Chaos Events: **7.77888%**
+- CHAOS RUN: **7.65949%**
+- CHAOS CORE: **1.97793%**
+- Total measured RTP: **95.81407%**
+- Design target: **96.00%**
+- Chunk RTP sample standard deviation: **0.55431 percentage points**
+
+The result is 0.18593 percentage points below target and is consistent with the observed feature-tail variance. v0.3 is therefore frozen at scale 10.4 rather than retuned against individual seed noise.
+
+See `docs/math-validation-v0.3-10m.md` for the calibration history and tail distribution.
 
 ## Replay requirements
 
-Each cascade now records its source (`base`, `chaos_event`, `chaos_run`, `chaos_core`), payout scale, Chaos energy, Chaos-symbol activations and existing Wild/Bomb/Multiplier data.
+Each cascade records its source (`base`, `chaos_event`, `chaos_run`, `chaos_core`), payout scale, Chaos energy, Chaos-symbol activations and existing Wild/Bomb/Multiplier data.
 
 The top-level spin result separately records:
 
@@ -146,3 +153,7 @@ The top-level spin result separately records:
 - total capped win
 
 This keeps every feature outcome deterministic and auditable from the seed/RNG stream.
+
+## Next gate
+
+Run 100M multi-seed validation before production/certification math is frozen. Only statistically meaningful evidence from that sample should reopen payout tuning.
