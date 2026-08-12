@@ -38,8 +38,16 @@ export type PlaybackSequence = {
   cascades: PlaybackCascade[];
 };
 
+export type PlaybackPhaseHooks = {
+  onCascadeStart?: (cascade: PlaybackCascade, index: number) => void;
+  onHighlightComplete?: (cascade: PlaybackCascade, index: number) => void;
+  onRemovalComplete?: (cascade: PlaybackCascade, index: number) => void;
+  onGravityComplete?: (cascade: PlaybackCascade, index: number) => void;
+};
+
 export type PlaybackOptions = {
   motionScale?: number;
+  hooks?: PlaybackPhaseHooks;
 };
 
 export function positionKey(position: Position): string {
