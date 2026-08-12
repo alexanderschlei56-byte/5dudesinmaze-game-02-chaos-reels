@@ -90,9 +90,9 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// Tuned from the first real 100k TypeScript-engine CI run: scale 10.0 produced
-// 96.8955% RTP. 8.9 keeps board/frequency math untouched and reduces only event EV.
-export const CHAOS_EVENT_PAYOUT_SCALE = 8.9;
+// 1M CI at scale 8.9 produced 95.7712% RTP. The event scale is the isolated EV
+// tuning knob, so 9.2 raises return without changing board, hit-rate or trigger math.
+export const CHAOS_EVENT_PAYOUT_SCALE = 9.2;
 
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
 export const CHAOS_RUN_STARTING_LIVES = 3;
