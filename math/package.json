@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "test:edge": "npm run build && node ../simulations/edge-cases.mjs",
     "simulate": "npm run build && node ../simulations/run.mjs",
     "simulate:100k": "npm run build && node ../simulations/run.mjs 100000 chaos-reels-v0.3-100k",
     "simulate:1m": "npm run build && node ../simulations/run.mjs 1000000 chaos-reels-v0.3-1m",

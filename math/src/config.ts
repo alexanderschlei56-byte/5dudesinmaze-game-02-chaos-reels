@@ -90,9 +90,8 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// Scale 10.8 produced 96.3295% on a fresh 10M sample. Using the measured event-EV
-// slope puts the neutral point near 10.37; 10.4 is intentionally rounded and must
-// pass an independent 10M sample before the v0.3 math is frozen.
+// v0.3 development freeze after multi-seed 10M calibration. Do not retune from
+// small samples; the next payout decision gate is the independent 100M aggregate.
 export const CHAOS_EVENT_PAYOUT_SCALE = 10.4;
 
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
@@ -117,6 +116,10 @@ export const CHAOS_CORE_WILD_COUNT = 8;
 export const CHAOS_CORE_WILD_PAYOUT_SCALE = 2.0;
 export const CHAOS_CORE_REBUILD_ROUNDS = 3;
 export const CHAOS_CORE_REBUILD_PAYOUT_SCALE = 2.0;
+
+export function applyMaxWinCap(win: number): number {
+  return Math.min(win, MAX_WIN_MULTIPLIER);
+}
 
 export function clusterPayout(symbol: NormalSymbol, size: number): number {
   let bucketIndex = 0;

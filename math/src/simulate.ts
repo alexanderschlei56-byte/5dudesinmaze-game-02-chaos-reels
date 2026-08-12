@@ -6,7 +6,7 @@ import type {
   WinBandRates,
 } from "./types.js";
 
-const WIN_BANDS = [1, 10, 25, 50, 100, 250, 500, 1000] as const;
+const WIN_BANDS = [1, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000] as const;
 
 export function simulate(
   spins: number,
@@ -33,6 +33,7 @@ export function simulate(
   let multiplierActivationSpins = 0;
   let totalBombActivations = 0;
   let totalMultiplierActivations = 0;
+  let maxWinCapHits = 0;
   let maxObservedWin = 0;
   const cascadeHistogram: Record<string, number> = {};
   const chaosEventHistogram: Record<string, number> = {};
@@ -54,6 +55,7 @@ export function simulate(
     totalCascades += result.cascades.length;
 
     if (result.totalWin > 0) winningSpins += 1;
+    if (result.capped) maxWinCapHits += 1;
     if (result.chaosThresholdReached) chaosThresholdSpins += 1;
     if (result.chaosRun || result.chaosCore?.chaosRun) chaosRunSpins += 1;
     if (result.chaosCore) chaosCoreSpins += 1;
@@ -103,6 +105,8 @@ export function simulate(
     atLeast250x: (bandCounts.get(250) ?? 0) / spins,
     atLeast500x: (bandCounts.get(500) ?? 0) / spins,
     atLeast1000x: (bandCounts.get(1000) ?? 0) / spins,
+    atLeast5000x: (bandCounts.get(5000) ?? 0) / spins,
+    atLeast10000x: (bandCounts.get(10000) ?? 0) / spins,
   };
 
   return {
@@ -130,6 +134,8 @@ export function simulate(
     chaosCoreHistogram,
     cascadeHistogram,
     winBandRates,
+    maxWinCapHits,
+    maxWinCapHitRate: maxWinCapHits / spins,
     maxObservedWin,
   };
 }

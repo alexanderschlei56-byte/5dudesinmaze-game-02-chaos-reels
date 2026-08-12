@@ -10,6 +10,7 @@ import {
   CHAOS_RUN_PAYOUT_SCALE,
   CHAOS_RUN_STARTING_LIVES,
   MAX_WIN_MULTIPLIER,
+  applyMaxWinCap,
   chainMultiplier,
 } from "./config.js";
 import { findWinningClusters } from "./cluster.js";
@@ -181,7 +182,7 @@ function resolveCascadeSequence(
 
     totalWin += cascadeWin;
     if (totalWin >= MAX_WIN_MULTIPLIER) {
-      totalWin = MAX_WIN_MULTIPLIER;
+      totalWin = applyMaxWinCap(totalWin);
       break;
     }
   }
@@ -270,7 +271,7 @@ function resolveChaosRun(
       cascades: sequence.cascades,
     });
     if (totalWin >= MAX_WIN_MULTIPLIER) {
-      totalWin = MAX_WIN_MULTIPLIER;
+      totalWin = applyMaxWinCap(totalWin);
       break;
     }
   }
@@ -335,7 +336,7 @@ function resolveChaosCore(
 
   return {
     outcome,
-    totalWin: Math.min(totalWin, MAX_WIN_MULTIPLIER),
+    totalWin: applyMaxWinCap(totalWin),
     cascades,
     chaosEvents,
     ...(chaosRun ? { chaosRun } : {}),
@@ -385,7 +386,7 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
   const chaosRunWin = chaosRun?.totalWin ?? 0;
   const chaosCoreWin = chaosCore?.totalWin ?? 0;
   const uncappedTotal = baseWin + chaosEventWin + chaosRunWin + chaosCoreWin;
-  const totalWin = Math.min(uncappedTotal, MAX_WIN_MULTIPLIER);
+  const totalWin = applyMaxWinCap(uncappedTotal);
 
   return {
     seed,

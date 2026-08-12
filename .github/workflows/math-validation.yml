@@ -9,35 +9,39 @@ on:
   workflow_dispatch:
 
 jobs:
+  edge-cases:
+    name: edge-cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install math dependencies
+        working-directory: math
+        run: npm install
+
+      - name: Build TypeScript math engine
+        working-directory: math
+        run: npm run build
+
+      - name: Run deterministic edge-case validation
+        run: node simulations/edge-cases.mjs
+
   math-validation:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: chunk-00
-            seed: chaos-reels-10m-v4-00
-          - label: chunk-01
-            seed: chaos-reels-10m-v4-01
-          - label: chunk-02
-            seed: chaos-reels-10m-v4-02
-          - label: chunk-03
-            seed: chaos-reels-10m-v4-03
-          - label: chunk-04
-            seed: chaos-reels-10m-v4-04
-          - label: chunk-05
-            seed: chaos-reels-10m-v4-05
-          - label: chunk-06
-            seed: chaos-reels-10m-v4-06
-          - label: chunk-07
-            seed: chaos-reels-10m-v4-07
-          - label: chunk-08
-            seed: chaos-reels-10m-v4-08
-          - label: chunk-09
-            seed: chaos-reels-10m-v4-09
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99]
 
-    name: math-${{ matrix.label }}
+    name: math-chunk-${{ matrix.chunk }}
 
     steps:
       - name: Checkout
@@ -59,20 +63,22 @@ jobs:
       - name: Run deterministic 1M chunk
         env:
           CHAOS_SKIP_FEATURE_DELTA: "1"
-        run: node simulations/run.mjs 1000000 ${{ matrix.seed }} simulations/ci-${{ matrix.label }}.json
+        run: node simulations/run.mjs 1000000 chaos-reels-100m-v1-${{ matrix.chunk }} simulations/ci-chunk-${{ matrix.chunk }}.json
 
       - name: Upload chunk report
         uses: actions/upload-artifact@v4
         with:
-          name: chaos-reels-math-${{ matrix.label }}
-          path: simulations/ci-${{ matrix.label }}.json
+          name: chaos-reels-math-chunk-${{ matrix.chunk }}
+          path: simulations/ci-chunk-${{ matrix.chunk }}.json
           if-no-files-found: error
 
-  aggregate-10m:
-    name: aggregate-10m
+  aggregate-100m:
+    name: aggregate-100m
     runs-on: ubuntu-latest
-    needs: math-validation
-    if: ${{ always() && needs.math-validation.result == 'success' }}
+    needs:
+      - edge-cases
+      - math-validation
+    if: ${{ always() && needs.edge-cases.result == 'success' && needs.math-validation.result == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -84,12 +90,12 @@ jobs:
           path: simulations/chunks
           merge-multiple: true
 
-      - name: Aggregate 10M report
-        run: node simulations/aggregate.mjs simulations/chunks simulations/ci-10m-aggregate.json
+      - name: Aggregate 100M report
+        run: node simulations/aggregate.mjs simulations/chunks simulations/ci-100m-aggregate.json
 
-      - name: Upload 10M aggregate
+      - name: Upload 100M aggregate
         uses: actions/upload-artifact@v4
         with:
-          name: chaos-reels-math-10m-aggregate
-          path: simulations/ci-10m-aggregate.json
+          name: chaos-reels-math-100m-aggregate
+          path: simulations/ci-100m-aggregate.json
           if-no-files-found: error

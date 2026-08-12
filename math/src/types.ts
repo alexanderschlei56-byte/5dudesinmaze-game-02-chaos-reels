@@ -152,6 +152,8 @@ export interface WinBandRates {
   atLeast250x: number;
   atLeast500x: number;
   atLeast1000x: number;
+  atLeast5000x: number;
+  atLeast10000x: number;
 }
 
 export interface SimulationSummary {
@@ -179,6 +181,8 @@ export interface SimulationSummary {
   chaosCoreHistogram: Record<string, number>;
   cascadeHistogram: Record<string, number>;
   winBandRates: WinBandRates;
+  maxWinCapHits: number;
+  maxWinCapHitRate: number;
   maxObservedWin: number;
 }
 
