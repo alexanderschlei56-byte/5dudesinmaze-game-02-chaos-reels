@@ -1,9 +1,17 @@
 import { resolveSpin } from "./engine.js";
-import type { SimulationSummary } from "./types.js";
+import type {
+  EngineOptions,
+  FeatureDeltaSummary,
+  SimulationSummary,
+  WinBandRates,
+} from "./types.js";
+
+const WIN_BANDS = [1, 10, 25, 50, 100, 250, 500, 1000] as const;
 
 export function simulate(
   spins: number,
-  seedPrefix = "chaos-reels-v0.1",
+  seedPrefix = "chaos-reels-v0.2",
+  engineOptions: EngineOptions = {},
 ): SimulationSummary {
   if (!Number.isInteger(spins) || spins <= 0) {
     throw new Error("spins must be a positive integer");
@@ -13,16 +21,53 @@ export function simulate(
   let winningSpins = 0;
   let totalCascades = 0;
   let chaosThresholdSpins = 0;
+  let wildClusterSpins = 0;
+  let bombActivationSpins = 0;
+  let multiplierActivationSpins = 0;
+  let totalBombActivations = 0;
+  let totalMultiplierActivations = 0;
   let maxObservedWin = 0;
+  const cascadeHistogram: Record<string, number> = {};
+  const bandCounts = new Map<number, number>(WIN_BANDS.map((band) => [band, 0]));
 
   for (let i = 0; i < spins; i += 1) {
-    const result = resolveSpin(`${seedPrefix}:${i}`, { recordBoards: false });
+    const result = resolveSpin(`${seedPrefix}:${i}`, {
+      ...engineOptions,
+      recordBoards: false,
+    });
     totalWin += result.totalWin;
     totalCascades += result.cascades.length;
     if (result.totalWin > 0) winningSpins += 1;
     if (result.chaosThresholdReached) chaosThresholdSpins += 1;
+    if (result.cascades.some((cascade) => cascade.clusters.some((cluster) => cluster.wildCells.length > 0))) {
+      wildClusterSpins += 1;
+    }
+
+    const bombCount = result.cascades.reduce((sum, cascade) => sum + cascade.bombs.length, 0);
+    const multiplierCount = result.cascades.reduce((sum, cascade) => sum + cascade.multipliers.length, 0);
+    totalBombActivations += bombCount;
+    totalMultiplierActivations += multiplierCount;
+    if (bombCount > 0) bombActivationSpins += 1;
+    if (multiplierCount > 0) multiplierActivationSpins += 1;
+
+    const cascadeKey = String(result.cascades.length);
+    cascadeHistogram[cascadeKey] = (cascadeHistogram[cascadeKey] ?? 0) + 1;
+    for (const band of WIN_BANDS) {
+      if (result.totalWin >= band) bandCounts.set(band, (bandCounts.get(band) ?? 0) + 1);
+    }
     if (result.totalWin > maxObservedWin) maxObservedWin = result.totalWin;
   }
+
+  const winBandRates: WinBandRates = {
+    atLeast1x: (bandCounts.get(1) ?? 0) / spins,
+    atLeast10x: (bandCounts.get(10) ?? 0) / spins,
+    atLeast25x: (bandCounts.get(25) ?? 0) / spins,
+    atLeast50x: (bandCounts.get(50) ?? 0) / spins,
+    atLeast100x: (bandCounts.get(100) ?? 0) / spins,
+    atLeast250x: (bandCounts.get(250) ?? 0) / spins,
+    atLeast500x: (bandCounts.get(500) ?? 0) / spins,
+    atLeast1000x: (bandCounts.get(1000) ?? 0) / spins,
+  };
 
   return {
     spins,
@@ -33,6 +78,33 @@ export function simulate(
     averageCascadesPerSpin: totalCascades / spins,
     averageWinOnWinningSpin: winningSpins === 0 ? 0 : totalWin / winningSpins,
     chaosThresholdRate: chaosThresholdSpins / spins,
+    wildClusterSpinRate: wildClusterSpins / spins,
+    bombActivationSpinRate: bombActivationSpins / spins,
+    multiplierActivationSpinRate: multiplierActivationSpins / spins,
+    averageBombActivationsPerSpin: totalBombActivations / spins,
+    averageMultiplierActivationsPerSpin: totalMultiplierActivations / spins,
+    cascadeHistogram,
+    winBandRates,
     maxObservedWin,
+  };
+}
+
+export function simulateFeatureDelta(
+  spins: number,
+  seedPrefix = "chaos-reels-v0.2-delta",
+): FeatureDeltaSummary {
+  const base = simulate(spins, seedPrefix, { specialsEnabled: false });
+  const specials = simulate(spins, seedPrefix, { specialsEnabled: true });
+
+  return {
+    spins,
+    baseRtp: base.rtp,
+    specialsRtp: specials.rtp,
+    specialsRtpDelta: specials.rtp - base.rtp,
+    baseHitRate: base.hitRate,
+    specialsHitRate: specials.hitRate,
+    hitRateDelta: specials.hitRate - base.hitRate,
+    baseAverageCascades: base.averageCascadesPerSpin,
+    specialsAverageCascades: specials.averageCascadesPerSpin,
   };
 }
