@@ -8,7 +8,9 @@ import {
 } from "./types.js";
 
 const NORMAL_SET = new Set<string>(NORMAL_SYMBOLS);
-const SYMBOL_PRIORITY = new Map<string, number>(NORMAL_SYMBOLS.map((symbol, index) => [symbol, index]));
+const SYMBOL_PRIORITY = new Map<string, number>(
+  NORMAL_SYMBOLS.map((symbol, index) => [symbol, index] as const),
+);
 const DIRECTIONS: ReadonlyArray<readonly [number, number]> = [
   [-1, 0],
   [1, 0],
