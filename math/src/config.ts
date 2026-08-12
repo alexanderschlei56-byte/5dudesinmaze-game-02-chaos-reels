@@ -56,16 +56,14 @@ const RAW_PAYTABLE: Readonly<Record<NormalSymbol, readonly number[]>> = {
   comet: [0.50, 0.80, 1.25, 2.00, 3.00, 5.00, 10.00, 20.00, 50.00],
 };
 
-// v0.1 scale is intentionally retained. Feature layers are measured separately.
 export const BASE_PAYOUT_SCALE = 12.86;
 
-// CHAOS v0.3 calibration. Meter resets each paid spin.
 export const CHAOS_METER_THRESHOLD = 100;
 export const CHAOS_CLUSTER_ENERGY = {
-  small: 8,   // cluster 5-6
-  medium: 13, // cluster 7-9
-  large: 22,  // cluster 10-14
-  huge: 36,   // cluster 15+
+  small: 8,
+  medium: 13,
+  large: 22,
+  huge: 36,
 } as const;
 export const CHAOS_WILD_ENERGY = 9;
 export const CHAOS_BOMB_ENERGY = 18;
@@ -92,11 +90,10 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// Event board transforms create the win; this scale is a preliminary v0.3 EV calibration.
-// 5DU-47 will retune it on 1M/10M simulations.
-export const CHAOS_EVENT_PAYOUT_SCALE = 10.0;
+// Tuned from the first real 100k TypeScript-engine CI run: scale 10.0 produced
+// 96.8955% RTP. 8.9 keeps board/frequency math untouched and reduces only event EV.
+export const CHAOS_EVENT_PAYOUT_SCALE = 8.9;
 
-// A run is an additional result of a genuine Chaos trigger, not an independent near-miss system.
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
 export const CHAOS_RUN_STARTING_LIVES = 3;
 export const CHAOS_RUN_MAX_LIVES = 3;
@@ -104,7 +101,6 @@ export const CHAOS_RUN_MAX_ROUNDS = 20;
 export const CHAOS_RUN_PAYOUT_SCALE = 5.5;
 export const CHAOS_RUN_LEVEL_MULTIPLIERS = [1.0, 1.25, 1.5, 2.0, 3.0] as const;
 
-// Rare signature event, independent from the per-spin meter.
 export const CHAOS_CORE_TRIGGER_RATE = 1 / 800;
 export const CHAOS_CORE_OUTCOME_WEIGHTS: Readonly<Record<ChaosCoreOutcome, number>> = {
   wild_burst: 45,
