@@ -1,9 +1,16 @@
 {
   "name": "@5dudesinmaze/chaos-reels-math",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "simulate": "npm run build && node ../simulations/run.mjs",
+    "simulate:100k": "npm run build && node ../simulations/run.mjs 100000 chaos-reels-v0.3-100k",
+    "simulate:1m": "npm run build && node ../simulations/run.mjs 1000000 chaos-reels-v0.3-1m",
+    "simulate:10m": "npm run build && node ../simulations/run.mjs 10000000 chaos-reels-v0.3-10m"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
   }
 }
