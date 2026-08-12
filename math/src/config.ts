@@ -90,10 +90,9 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// 10M multi-seed validation at scale 9.2 produced 94.6175% RTP. Frequencies and
-// base math were stable, so only event EV is retuned. 11.1 is the rounded 10M
-// calibration value; independent 10M validation must confirm it before freeze.
-export const CHAOS_EVENT_PAYOUT_SCALE = 11.1;
+// Two 10M samples at scale 11.1 averaged ~96.21% RTP. Frequencies remained stable,
+// so 10.8 is a conservative isolated EV adjustment for fresh out-of-sample validation.
+export const CHAOS_EVENT_PAYOUT_SCALE = 10.8;
 
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
 export const CHAOS_RUN_STARTING_LIVES = 3;
