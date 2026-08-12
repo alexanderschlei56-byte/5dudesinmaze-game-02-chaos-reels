@@ -12,6 +12,7 @@ CHAOS REELS is a 7×7 cluster/cascade casino-game concept built around connected
 - Minimum cluster: 5 orthogonally connected matching symbols
 - Cascades / chains
 - Chain multipliers
+- Wild / Bomb / Multiplier special layer
 - Chaos Meter + Chaos Events
 - CHAOS CORE
 - CHAOS RUN
@@ -19,6 +20,25 @@ CHAOS REELS is a 7×7 cluster/cascade casino-game concept built around connected
 - Target volatility: Medium/High
 - Max Win target: 10,000×
 - Deterministic server-side outcomes and replayability
+
+## Math status
+
+Current math package: **v0.2.0**.
+
+Implemented:
+
+- deterministic RNG abstraction
+- 7×7 board generation
+- orthogonal 5+ cluster detection
+- deterministic highest-value Wild assignment
+- simultaneous removal, gravity and refill
+- bounded chain multipliers
+- Bomb 3×3 opportunity removal
+- Bomb-hit Multiplier activation
+- 10,000× hard cap
+- simulation metrics for RTP, hit rate, chain distribution and payout tail
+
+Current pre-Chaos reference calibration is approximately **78–79% RTP**. Chaos Meter, Chaos Events, CHAOS CORE and CHAOS RUN are intentionally not included yet and receive their own measurable RTP budgets.
 
 ## Repository structure
 
@@ -35,4 +55,4 @@ The math engine determines the complete game result. The frontend only presents 
 
 ## Status
 
-Project foundation / math-design phase.
+Math & balancing phase — v0.2 special-symbol layer implemented; Chaos math is next.
