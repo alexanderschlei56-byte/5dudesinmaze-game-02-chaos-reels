@@ -7,19 +7,14 @@
     cloneBoard,
     positionKey,
     type Board,
-    type Cell,
     type GravityDirection,
     type PlaybackCascade,
+    type PlaybackOptions,
     type PlaybackSequence,
-    type Position,
     type SymbolId
   } from './outcome';
 
   export let initialBoard: Board;
-
-  export type PlaybackOptions = {
-    motionScale?: number;
-  };
 
   type Layout = {
     cell: number;
