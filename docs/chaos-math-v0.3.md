@@ -1,6 +1,6 @@
 # CHAOS REELS — Chaos Math v0.3
 
-Status: **10M development freeze complete**. Certification-scale 100M verification remains pending in 5DU-47.
+Status: **100M development-math verification complete**. Final v0.3 calibration is frozen at **96.00% target RTP** with `CHAOS_EVENT_PAYOUT_SCALE = 10.56`. Platform/certification review remains a later QA gate.
 
 ## Design principle
 
@@ -28,11 +28,11 @@ Energy per event:
 - Chain 5: +36
 - Chain 6+: +55
 
-A Chaos symbol activates when it is adjacent (including diagonal adjacency) to the actual removal area of a winning cascade/bomb event. Activated Chaos symbols are removed so the same symbol cannot repeatedly charge the meter.
+A Chaos symbol activates when it is adjacent, including diagonal adjacency, to the actual removal area of a winning cascade/bomb event. Activated Chaos symbols are removed so the same symbol cannot repeatedly charge the meter.
 
 Chain 7+ remains an automatic alternative Chaos threshold condition.
 
-Final v0.3 10M validation measured Chaos at **0.94859% ≈ 1 / 105.42 paid spins**.
+Final 100M v2 validation measured Chaos at **0.952324% ≈ 1 / 105.01 paid spins**.
 
 ## Chaos Events
 
@@ -71,7 +71,9 @@ Trigger the 3×3 blast area of every Bomb currently present. If no Bomb exists, 
 
 Convert three deterministic normal-symbol cells to Wild and resolve the board. Overcharge receives an additional 2× event payout scale because it is the rarest event.
 
-`CHAOS_EVENT_PAYOUT_SCALE = 10.4` is the frozen v0.3 development value after repeated 10M multi-seed calibration. It remains isolated from board probabilities and individual cluster pays.
+`CHAOS_EVENT_PAYOUT_SCALE = 10.56` is the **final v0.3 development value**. It remains isolated from board probabilities and individual cluster pays.
+
+The first 100M gate at scale 10.4 measured 95.87458% RTP, with the 96% target just outside the empirical chunk-level 95% interval. That triggered one isolated scale correction. A fresh independent 100M sample at scale 10.56 measured 96.01097%, with 96% comfortably inside the measured interval. No further tuning is justified.
 
 ## CHAOS RUN
 
@@ -97,7 +99,7 @@ Level payout multipliers:
 
 The feature uses fresh deterministic 7×7 boards and the same cluster/special resolver. Global CHAOS RUN payout scale: **5.5×**.
 
-Final v0.3 10M validation measured CHAOS RUN at **0.40515% ≈ 1 / 246.82 paid spins**.
+Final 100M v2 validation measured CHAOS RUN at **0.406859% ≈ 1 / 245.79 paid spins**.
 
 ## CHAOS CORE
 
@@ -118,23 +120,39 @@ Double Chaos executes two complete Chaos Events sequentially, with the second ev
 
 CHAOS RUN starts the same 3-life run model used by a normal Chaos trigger.
 
-Final v0.3 10M validation measured CORE at **0.12295% ≈ 1 / 813.34 paid spins**.
+Final 100M v2 validation measured CORE at **0.125613% ≈ 1 / 796.10 paid spins**.
 
-## 10M RTP freeze
+## Final 100M RTP verification
 
-Final independent v4 sample, 10,000,000 paid spins:
+Independent v2 sample: **100,000,000 paid spins**, split across 100 deterministic 1M chunks.
 
-- Base + normal specials: **78.39777%**
-- Chaos Events: **7.77888%**
-- CHAOS RUN: **7.65949%**
-- CHAOS CORE: **1.97793%**
-- Total measured RTP: **95.81407%**
-- Design target: **96.00%**
-- Chunk RTP sample standard deviation: **0.55431 percentage points**
+- Base + normal specials: **78.408009%**
+- Chaos Events: **7.712441%**
+- CHAOS RUN: **7.792022%**
+- CHAOS CORE: **2.098503%**
+- Total measured RTP: **96.010970%**
+- Design target: **96.000000%**
+- Difference: **+0.010970 percentage points**
+- Empirical chunk-level 95% interval: **95.891726% – 96.130214%**
+- Hit rate: **22.659276%**
 
-The result is 0.18593 percentage points below target and is consistent with the observed feature-tail variance. v0.3 is therefore frozen at scale 10.4 rather than retuned against individual seed noise.
+The 96% target is inside the measured interval. v0.3 development math is therefore frozen at scale **10.56**.
 
-See `docs/math-validation-v0.3-10m.md` for the calibration history and tail distribution.
+See `docs/math-validation-v0.3-100m.md` for the full calibration history and tail distribution.
+
+## Max Win and payout tail
+
+Hard Max Win: **10,000× BET**.
+
+The 100M v2 sample observed:
+
+- ≥1000×: **0.000207%**
+- ≥5000×: **0.000004%** — 4 events
+- ≥10,000×: **0.000001%** — 1 event
+- Max observed: **10,000×**
+- Natural max-win cap hits: **1 / 100,000,000 paid spins** in this sample
+
+The natural cap event paid exactly 10,000×. Separate deterministic CI edge-case tests also verify replay equality, `recordBoards` invariance, non-negative payouts and hard-cap invariants.
 
 ## Replay requirements
 
@@ -151,9 +169,10 @@ The top-level spin result separately records:
 - Run rounds/lives/levels
 - Core outcome
 - total capped win
+- whether the 10,000× cap was hit
 
 This keeps every feature outcome deterministic and auditable from the seed/RNG stream.
 
-## Next gate
+## Freeze rule
 
-Run 100M multi-seed validation before production/certification math is frozen. Only statistically meaningful evidence from that sample should reopen payout tuning.
+Do not retune v0.3 from smaller samples. Any future math change must be driven by a documented QA/platform/certification requirement and must trigger fresh large-sample validation.
