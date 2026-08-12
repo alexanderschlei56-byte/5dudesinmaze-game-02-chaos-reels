@@ -9,9 +9,16 @@
   const boardSize = 7;
   const palette = [0x3dd6d0, 0x7c5cff, 0xff4fd8, 0xffb938, 0x55d37a, 0x4d8dff, 0xf45b69, 0xc7f464];
 
+  function clearStage() {
+    if (!app) return;
+    for (const child of app.stage.removeChildren()) {
+      child.destroy({ children: true });
+    }
+  }
+
   function drawBoard(width: number, height: number) {
     if (!app) return;
-    app.stage.removeChildren();
+    clearStage();
 
     const board = new Container();
     const size = Math.max(1, Math.min(width, height));
@@ -44,6 +51,7 @@
     }
 
     app.stage.addChild(board);
+    app.render();
   }
 
   onMount(() => {
@@ -55,11 +63,12 @@
         backgroundAlpha: 0,
         antialias: true,
         autoDensity: true,
+        autoStart: false,
         resolution: Math.min(window.devicePixelRatio || 1, 2)
       });
 
       if (cancelled) {
-        instance.destroy(true);
+        instance.destroy({ removeView: true }, { children: true });
         return;
       }
 
@@ -88,7 +97,7 @@
       cancelled = true;
       resizeObserver?.disconnect();
       resizeObserver = null;
-      app?.destroy(true);
+      app?.destroy({ removeView: true }, { children: true });
       app = null;
     };
   });
