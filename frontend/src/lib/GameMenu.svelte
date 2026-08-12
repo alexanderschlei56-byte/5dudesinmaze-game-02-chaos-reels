@@ -5,7 +5,10 @@
     MAX_WIN_MULTIPLIER,
     PAYTABLE,
     PAYTABLE_BUCKET_LABELS,
-    ruleCopy
+    SPECIAL_RULES,
+    rgsDisclaimer,
+    ruleCopy,
+    uiGuide
   } from './gameInfo';
   import type { ReplayMetadata } from './rgsOutcomeAdapter';
 
@@ -57,11 +60,24 @@
             <li>{rule}</li>
           {/each}
         </ul>
+
+        <h3>Special symbols & features</h3>
+        <ul>
+          {#each SPECIAL_RULES as rule}<li>{rule}</li>{/each}
+        </ul>
+
+        <h3>UI guide</h3>
+        <ul>
+          {#each uiGuide(socialCasino) as rule}<li>{rule}</li>{/each}
+        </ul>
+
+        <p class="disclaimer">{rgsDisclaimer(socialCasino)}</p>
+
         <div class="facts">
           {#if displayRTP}
             <div><span>RTP</span><strong>{GAME_RTP.toFixed(2)}%</strong></div>
           {/if}
-          <div><span>MAX WIN</span><strong>{MAX_WIN_MULTIPLIER.toLocaleString('en-US')}×</strong></div>
+          <div><span>{socialCasino ? 'MAX RESULT' : 'MAX WIN'}</span><strong>{MAX_WIN_MULTIPLIER.toLocaleString('en-US')}×</strong></div>
           <div><span>INTEGRATION</span><strong>{integrationLabel}</strong></div>
         </div>
       </section>
@@ -106,7 +122,8 @@
         <h2>Replay data</h2>
         {#if replay}
           <dl class="replay">
-            <div><dt>BET ID</dt><dd>{replay.betID}</dd></div>
+            {#if replay.betID !== undefined}<div><dt>{socialCasino ? 'PLAY ID' : 'BET ID'}</dt><dd>{replay.betID}</dd></div>{/if}
+            {#if replay.replayEvent}<div><dt>REPLAY EVENT</dt><dd>{replay.replayEvent}</dd></div>{/if}
             {#if replay.roundEvent}<div><dt>ROUND EVENT</dt><dd>{replay.roundEvent}</dd></div>{/if}
             {#if replay.spinId}<div><dt>SPIN ID</dt><dd>{replay.spinId}</dd></div>{/if}
             {#if replay.simulationId !== undefined}<div><dt>SIMULATION</dt><dd>{replay.simulationId}</dd></div>{/if}
@@ -134,6 +151,7 @@
   h2 { margin:8px 0 12px; } h3 { margin:22px 0 10px; }
   p, li { color:rgba(247,248,255,.72); line-height:1.5; }
   ul { padding-left:20px; }
+  .disclaimer { margin-top:22px; padding:12px; border:1px solid rgba(255,255,255,.08); border-radius:10px; background:rgba(255,255,255,.035); font-size:11px; }
   .facts,.chain-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:18px; }
   .facts div,.chain-grid div,.setting,.replay div { border:1px solid rgba(255,255,255,.08); border-radius:10px; background:rgba(255,255,255,.035); }
   .facts div,.chain-grid div { display:flex; flex-direction:column; gap:4px; padding:10px; }
