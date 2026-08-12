@@ -10,9 +10,8 @@
     ruleCopy,
     uiGuide
   } from './gameInfo';
+  import type { GameMenuTab } from './gameMenuTypes';
   import type { ReplayMetadata } from './rgsOutcomeAdapter';
-
-  export type GameMenuTab = 'rules' | 'paytable' | 'settings' | 'replay';
 
   export let tab: GameMenuTab;
   export let socialCasino = false;
