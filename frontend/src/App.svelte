@@ -1,7 +1,12 @@
 <script lang="ts">
   import BoardStage from './lib/BoardStage.svelte';
   import { RENDERER_DEMO_SEQUENCE } from './lib/mockOutcome';
+  import type { PlaybackOptions, PlaybackSequence } from './lib/outcome';
   import { BET_LEVELS, type HudState } from './lib/types';
+
+  type BoardStageApi = {
+    playSequence: (sequence: PlaybackSequence, options?: PlaybackOptions) => Promise<void>;
+  };
 
   let hud: HudState = {
     balance: 1000,
@@ -14,7 +19,7 @@
   };
 
   let showInfo = false;
-  let boardStage: { playSequence: typeof playRendererSequence } | undefined;
+  let boardStage: BoardStageApi | undefined;
 
   async function playRendererSequence() {
     await boardStage?.playSequence(RENDERER_DEMO_SEQUENCE);
