@@ -1,7 +1,8 @@
 import { assertSpinPresentationOutcome, type SpinPresentationOutcome } from './presentation';
 
 export type ReplayMetadata = {
-  betID: number;
+  betID?: number;
+  replayEvent?: string;
   roundEvent?: string;
   simulationId?: string | number;
   spinId?: string;
@@ -44,10 +45,10 @@ function parseReplay(value: unknown): PresentationEnvelopeV1['replay'] {
   return { simulationId, spinId, seedRef };
 }
 
-export function adaptRoundState(
-  state: unknown,
-  round: { betID: number; event?: string }
-): AdaptedRoundState {
+function parsePresentationEnvelope(state: unknown): {
+  outcome: SpinPresentationOutcome;
+  embeddedReplay: PresentationEnvelopeV1['replay'];
+} {
   if (!isRecord(state)) throw new Error('RGS round.state must be an object');
   if (state.schema !== 'chaos-reels.presentation.v1') {
     throw new Error(`Unsupported CHAOS REELS round.state schema: ${String(state.schema)}`);
@@ -55,16 +56,42 @@ export function adaptRoundState(
 
   const presentation = state.presentation as SpinPresentationOutcome;
   assertSpinPresentationOutcome(presentation);
-  const replay = parseReplay(state.replay);
+  return { outcome: presentation, embeddedReplay: parseReplay(state.replay) };
+}
 
+function mergeEmbeddedReplay(
+  base: ReplayMetadata,
+  replay: PresentationEnvelopeV1['replay']
+): ReplayMetadata {
   return {
-    outcome: presentation,
-    replay: {
-      betID: round.betID,
-      ...(round.event ? { roundEvent: round.event } : {}),
-      ...(replay?.simulationId !== undefined ? { simulationId: replay.simulationId } : {}),
-      ...(replay?.spinId ? { spinId: replay.spinId } : {}),
-      ...(replay?.seedRef ? { seedRef: replay.seedRef } : {})
-    }
+    ...base,
+    ...(replay?.simulationId !== undefined ? { simulationId: replay.simulationId } : {}),
+    ...(replay?.spinId ? { spinId: replay.spinId } : {}),
+    ...(replay?.seedRef ? { seedRef: replay.seedRef } : {})
+  };
+}
+
+export function adaptRoundState(
+  state: unknown,
+  round: { betID: number; event?: string }
+): AdaptedRoundState {
+  const { outcome, embeddedReplay } = parsePresentationEnvelope(state);
+  return {
+    outcome,
+    replay: mergeEmbeddedReplay(
+      {
+        betID: round.betID,
+        ...(round.event ? { roundEvent: round.event } : {})
+      },
+      embeddedReplay
+    )
+  };
+}
+
+export function adaptPublicReplayState(state: unknown, event: string): AdaptedRoundState {
+  const { outcome, embeddedReplay } = parsePresentationEnvelope(state);
+  return {
+    outcome,
+    replay: mergeEmbeddedReplay({ replayEvent: event }, embeddedReplay)
   };
 }
