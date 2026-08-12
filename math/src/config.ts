@@ -4,22 +4,41 @@ export const BOARD_SIZE = 7;
 export const MIN_CLUSTER_SIZE = 5;
 export const MAX_WIN_MULTIPLIER = 10_000;
 
+// v0.2 calibration: Wild is intentionally rare because substituting Wilds change
+// cluster connectivity non-linearly. The 27 weight points removed from Wild were
+// redistributed across normal symbols while keeping the total weight at 1000.
 export const SYMBOL_WEIGHTS: Readonly<Record<SymbolId, number>> = {
-  plasma: 160,
-  orb: 150,
-  crystal: 140,
-  core: 130,
-  diamond: 100,
-  crown: 90,
-  lightning: 80,
-  comet: 70,
-  wild: 30,
+  plasma: 165,
+  orb: 154,
+  crystal: 144,
+  core: 134,
+  diamond: 103,
+  crown: 93,
+  lightning: 82,
+  comet: 72,
+  wild: 3,
   bomb: 20,
   chaos: 15,
   multiplier: 15,
 };
 
 export const SYMBOL_WEIGHT_TOTAL = Object.values(SYMBOL_WEIGHTS).reduce(
+  (sum, weight) => sum + weight,
+  0,
+);
+
+export const MULTIPLIER_VALUES = [2, 3, 5, 10, 25] as const;
+export type MultiplierValue = (typeof MULTIPLIER_VALUES)[number];
+
+export const MULTIPLIER_WEIGHTS: Readonly<Record<MultiplierValue, number>> = {
+  2: 60,
+  3: 25,
+  5: 10,
+  10: 4,
+  25: 1,
+};
+
+export const MULTIPLIER_WEIGHT_TOTAL = Object.values(MULTIPLIER_WEIGHTS).reduce(
   (sum, weight) => sum + weight,
   0,
 );
@@ -37,9 +56,9 @@ const RAW_PAYTABLE: Readonly<Record<NormalSymbol, readonly number[]>> = {
   comet: [0.50, 0.80, 1.25, 2.00, 3.00, 5.00, 10.00, 20.00, 50.00],
 };
 
-// Calibrated against 1,000,000 deterministic v0.1 spins to target ~56% RTP
-// from normal clusters including chain multipliers. Later feature layers get their
-// own separately measured RTP budgets.
+// v0.1 scale is intentionally retained for v0.2. With calibrated special weights,
+// the pre-Chaos engine targets ~78% RTP so Chaos/CORE/RUN can consume the remaining
+// ~18 percentage points toward the 96% final target.
 export const BASE_PAYOUT_SCALE = 12.86;
 
 export function clusterPayout(symbol: NormalSymbol, size: number): number {
