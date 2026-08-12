@@ -38,6 +38,10 @@ export type PlaybackSequence = {
   cascades: PlaybackCascade[];
 };
 
+export type PlaybackOptions = {
+  motionScale?: number;
+};
+
 export function positionKey(position: Position): string {
   return `${position.row}:${position.col}`;
 }
