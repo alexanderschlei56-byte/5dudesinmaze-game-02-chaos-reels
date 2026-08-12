@@ -1,6 +1,5 @@
 import type {
   Board,
-  PlaybackCascade,
   PlaybackOptions,
   PlaybackPhase,
   PlaybackSequence
@@ -23,11 +22,6 @@ export const PRESENTATION_STATES = [
 
 export type PresentationState = (typeof PRESENTATION_STATES)[number];
 export type PlaybackScope = 'base' | 'chaos_event' | 'chaos_core' | 'chaos_run';
-
-export type FeatureSequence = {
-  sequence: PlaybackSequence;
-  scope: PlaybackScope;
-};
 
 export type ChaosEventPresentation = {
   event: string;
@@ -76,6 +70,7 @@ export type PresentationSnapshot = {
 export type PresentationAdapter = {
   showBoard: (board: Board) => void;
   playSequence: (sequence: PlaybackSequence, options?: PlaybackOptions) => Promise<void>;
+  cancelPlayback: () => void;
   sleep: (milliseconds: number) => Promise<void>;
   onSnapshot: (snapshot: PresentationSnapshot) => void;
 };
@@ -101,6 +96,32 @@ function mapPlaybackPhase(phase: PlaybackPhase): PresentationState {
   return 'cascade';
 }
 
+function featureLabel(value: string): string {
+  return value.toUpperCase().replaceAll('_', ' ');
+}
+
+function assertOutcome(outcome: PresentationOutcome): void {
+  if (!outcome.id) throw new Error('Presentation outcome requires an id');
+  if (!Number.isFinite(outcome.totalWin) || outcome.totalWin < 0) {
+    throw new Error('Presentation outcome totalWin must be non-negative');
+  }
+  if (!Number.isFinite(outcome.chaosMeter) || outcome.chaosMeter < 0) {
+    throw new Error('Presentation outcome chaosMeter must be non-negative');
+  }
+  if (outcome.chaosRun) {
+    let expectedRound = 1;
+    for (const round of outcome.chaosRun.rounds) {
+      if (round.round !== expectedRound) {
+        throw new Error(`CHAOS RUN round ${round.round} is out of sequence; expected ${expectedRound}`);
+      }
+      if (round.level < 0 || round.livesAfter < 0) {
+        throw new Error('CHAOS RUN level/lives cannot be negative');
+      }
+      expectedRound += 1;
+    }
+  }
+}
+
 export class PresentationMachine {
   private state: PresentationState = 'idle';
   private generation = 0;
@@ -120,6 +141,7 @@ export class PresentationMachine {
 
   cancel(): void {
     this.generation += 1;
+    this.adapter.cancelPlayback();
     this.running = false;
     this.state = 'idle';
     this.adapter.onSnapshot({ state: 'idle' });
@@ -133,6 +155,10 @@ export class PresentationMachine {
     this.adapter.onSnapshot({ state: next, ...patch });
   }
 
+  private isCurrent(generation: number): boolean {
+    return generation === this.generation;
+  }
+
   private async runSequence(
     sequence: PlaybackSequence,
     scope: PlaybackScope,
@@ -143,23 +169,23 @@ export class PresentationMachine {
     await this.adapter.playSequence(sequence, {
       motionScale,
       onPhase: async (phase, cascade) => {
-        if (generation !== this.generation) return;
+        if (!this.isCurrent(generation)) return;
         this.transition(mapPlaybackPhase(phase), {
           outcomeId: outcome.id,
           scope,
-          cascadeIndex: cascade.index ?? sequence.cascades.indexOf(cascade) + 1,
+          cascadeIndex: cascade.index,
+          chain: cascade.chainMultiplier,
           totalWin: outcome.totalWin,
           chaosMeter: outcome.chaosMeter
         });
       },
       onCascadeComplete: async (cascade) => {
-        if (generation !== this.generation) return;
-        const index = sequence.cascades.indexOf(cascade) + 1;
+        if (!this.isCurrent(generation)) return;
         this.transition('chain_update', {
           outcomeId: outcome.id,
           scope,
-          cascadeIndex: index,
-          chain: index,
+          cascadeIndex: cascade.index,
+          chain: cascade.chainMultiplier,
           totalWin: outcome.totalWin,
           chaosMeter: outcome.chaosMeter
         });
@@ -170,27 +196,30 @@ export class PresentationMachine {
   async run(outcome: PresentationOutcome, motionScale = 1): Promise<void> {
     if (this.running) throw new Error('Presentation machine is already running');
     if (this.state !== 'idle') throw new Error(`Presentation machine must start from idle, got ${this.state}`);
+    assertOutcome(outcome);
 
     const generation = ++this.generation;
+    const scale = Math.max(0, motionScale);
     this.running = true;
 
     try {
-      this.transition('spin', { outcomeId: outcome.id, totalWin: 0, chaosMeter: 0 });
-      await this.adapter.sleep(90 * motionScale);
-      if (generation !== this.generation) return;
+      this.transition('spin', { outcomeId: outcome.id, totalWin: 0, chaosMeter: 0, chain: 0 });
+      await this.adapter.sleep(90 * scale);
+      if (!this.isCurrent(generation)) return;
 
       this.transition('board_drop', {
         outcomeId: outcome.id,
         scope: 'base',
         totalWin: 0,
-        chaosMeter: 0
+        chaosMeter: 0,
+        chain: 0
       });
       this.adapter.showBoard(outcome.baseSequence.initialBoard);
-      await this.adapter.sleep(80 * motionScale);
-      if (generation !== this.generation) return;
+      await this.adapter.sleep(80 * scale);
+      if (!this.isCurrent(generation)) return;
 
-      await this.runSequence(outcome.baseSequence, 'base', outcome, generation, motionScale);
-      if (generation !== this.generation) return;
+      await this.runSequence(outcome.baseSequence, 'base', outcome, generation, scale);
+      if (!this.isCurrent(generation)) return;
 
       if (outcome.chaosThresholdReached) {
         this.transition('chaos_ready', {
@@ -199,7 +228,8 @@ export class PresentationMachine {
           totalWin: outcome.totalWin,
           featureLabel: 'CHAOS READY'
         });
-        await this.adapter.sleep(260 * motionScale);
+        await this.adapter.sleep(260 * scale);
+        if (!this.isCurrent(generation)) return;
       }
 
       if (outcome.chaosEvent) {
@@ -207,11 +237,13 @@ export class PresentationMachine {
           outcomeId: outcome.id,
           totalWin: outcome.totalWin,
           chaosMeter: outcome.chaosMeter,
-          featureLabel: outcome.chaosEvent.event.toUpperCase().replaceAll('_', ' ')
+          featureLabel: featureLabel(outcome.chaosEvent.event)
         });
-        await this.adapter.sleep(220 * motionScale);
+        await this.adapter.sleep(220 * scale);
+        if (!this.isCurrent(generation)) return;
         if (outcome.chaosEvent.sequence) {
-          await this.runSequence(outcome.chaosEvent.sequence, 'chaos_event', outcome, generation, motionScale);
+          await this.runSequence(outcome.chaosEvent.sequence, 'chaos_event', outcome, generation, scale);
+          if (!this.isCurrent(generation)) return;
         }
       }
 
@@ -220,18 +252,20 @@ export class PresentationMachine {
           outcomeId: outcome.id,
           totalWin: outcome.totalWin,
           chaosMeter: outcome.chaosMeter,
-          featureLabel: `CHAOS CORE · ${outcome.chaosCore.outcome.toUpperCase().replaceAll('_', ' ')}`
+          featureLabel: `CHAOS CORE · ${featureLabel(outcome.chaosCore.outcome)}`
         });
-        await this.adapter.sleep(260 * motionScale);
+        await this.adapter.sleep(260 * scale);
+        if (!this.isCurrent(generation)) return;
+
         for (const sequence of outcome.chaosCore.sequences ?? []) {
-          if (generation !== this.generation) return;
-          await this.runSequence(sequence, 'chaos_core', outcome, generation, motionScale);
+          await this.runSequence(sequence, 'chaos_core', outcome, generation, scale);
+          if (!this.isCurrent(generation)) return;
         }
       }
 
       if (outcome.chaosRun) {
         for (const round of outcome.chaosRun.rounds) {
-          if (generation !== this.generation) return;
+          if (!this.isCurrent(generation)) return;
           this.transition('chaos_run', {
             outcomeId: outcome.id,
             totalWin: outcome.totalWin,
@@ -241,28 +275,32 @@ export class PresentationMachine {
             runLevel: round.level,
             runLives: round.livesAfter
           });
-          await this.adapter.sleep(170 * motionScale);
+          await this.adapter.sleep(170 * scale);
+          if (!this.isCurrent(generation)) return;
           if (round.sequence) {
-            await this.runSequence(round.sequence, 'chaos_run', outcome, generation, motionScale);
+            await this.runSequence(round.sequence, 'chaos_run', outcome, generation, scale);
+            if (!this.isCurrent(generation)) return;
           }
         }
       }
 
-      if (generation !== this.generation) return;
       this.transition('return_to_idle', {
         outcomeId: outcome.id,
         totalWin: outcome.totalWin,
-        chaosMeter: outcome.chaosMeter
+        chaosMeter: outcome.chaosMeter,
+        chain: 0
       });
-      await this.adapter.sleep(120 * motionScale);
-      if (generation !== this.generation) return;
+      await this.adapter.sleep(120 * scale);
+      if (!this.isCurrent(generation)) return;
+
       this.transition('idle', {
         outcomeId: outcome.id,
         totalWin: outcome.totalWin,
-        chaosMeter: outcome.chaosMeter
+        chaosMeter: outcome.chaosMeter,
+        chain: 0
       });
     } finally {
-      if (generation === this.generation) this.running = false;
+      if (this.isCurrent(generation)) this.running = false;
     }
   }
 }
