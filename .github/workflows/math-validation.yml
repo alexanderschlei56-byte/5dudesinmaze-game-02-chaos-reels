@@ -1,0 +1,40 @@
+name: Math Validation
+
+on:
+  pull_request:
+    paths:
+      - "math/**"
+      - "simulations/**"
+      - ".github/workflows/math-validation.yml"
+  workflow_dispatch:
+
+jobs:
+  math-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install math dependencies
+        working-directory: math
+        run: npm install
+
+      - name: Build TypeScript math engine
+        working-directory: math
+        run: npm run build
+
+      - name: Run deterministic 100k validation
+        run: node simulations/run.mjs 100000 chaos-reels-ci-100k simulations/ci-report.json
+
+      - name: Upload simulation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-reels-math-report
+          path: simulations/ci-report.json
+          if-no-files-found: error
