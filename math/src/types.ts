@@ -25,15 +25,30 @@ export interface Position {
 export interface ClusterWin {
   symbol: NormalSymbol;
   cells: Position[];
+  wildCells: Position[];
   size: number;
   basePayout: number;
+}
+
+export interface BombActivation {
+  position: Position;
+  blastCells: Position[];
+}
+
+export interface MultiplierActivation {
+  position: Position;
+  value: number;
 }
 
 export interface CascadeResult {
   index: number;
   chainMultiplier: number;
+  specialMultiplier: number;
   chaosThresholdReached: boolean;
   clusters: ClusterWin[];
+  bombs: BombActivation[];
+  multipliers: MultiplierActivation[];
+  removedCells: Position[];
   rawWin: number;
   cascadeWin: number;
   boardBefore?: Board;
@@ -53,6 +68,18 @@ export interface SpinResult {
 export interface EngineOptions {
   recordBoards?: boolean;
   maxCascades?: number;
+  specialsEnabled?: boolean;
+}
+
+export interface WinBandRates {
+  atLeast1x: number;
+  atLeast10x: number;
+  atLeast25x: number;
+  atLeast50x: number;
+  atLeast100x: number;
+  atLeast250x: number;
+  atLeast500x: number;
+  atLeast1000x: number;
 }
 
 export interface SimulationSummary {
@@ -64,5 +91,24 @@ export interface SimulationSummary {
   averageCascadesPerSpin: number;
   averageWinOnWinningSpin: number;
   chaosThresholdRate: number;
+  wildClusterSpinRate: number;
+  bombActivationSpinRate: number;
+  multiplierActivationSpinRate: number;
+  averageBombActivationsPerSpin: number;
+  averageMultiplierActivationsPerSpin: number;
+  cascadeHistogram: Record<string, number>;
+  winBandRates: WinBandRates;
   maxObservedWin: number;
+}
+
+export interface FeatureDeltaSummary {
+  spins: number;
+  baseRtp: number;
+  specialsRtp: number;
+  specialsRtpDelta: number;
+  baseHitRate: number;
+  specialsHitRate: number;
+  hitRateDelta: number;
+  baseAverageCascades: number;
+  specialsAverageCascades: number;
 }
