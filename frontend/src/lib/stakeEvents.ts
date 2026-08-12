@@ -163,12 +163,13 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
   const type = stringField(record, 'type', label);
 
   if (type === 'spin_start') {
+    const audit = optionalAudit(record, label);
     return {
       index,
       type,
       contractVersion: stringField(record, 'contractVersion', label),
       initialBoard: boardField(record, 'initialBoard', label),
-      ...(optionalAudit(record, label) ? { audit: optionalAudit(record, label) } : {})
+      ...(audit ? { audit } : {})
     };
   }
 
