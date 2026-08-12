@@ -111,13 +111,16 @@ export class StakeSession {
 
     const roundStartedAt = performance.now();
     const response = await this.client.Play({ amount: current.selectedBet, mode: BASE_GAME_MODE });
-    const adapted = adaptRoundState(response.round.state, response.round);
+
+    // Persist the server round before parsing its game-specific state. If schema validation
+    // fails, the client remains blocked on this active round rather than allowing a second bet.
     this.snapshot = {
       ...current,
       balance: response.balance,
       activeRound: response.round.active ? response.round : null
     };
 
+    const adapted = adaptRoundState(response.round.state, response.round);
     return {
       ...adapted,
       round: response.round,
