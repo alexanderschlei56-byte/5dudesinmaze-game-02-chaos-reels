@@ -1,7 +1,13 @@
 import { BOARD_SIZE, MAX_WIN_MULTIPLIER, chainMultiplier } from "./config.js";
 import { findWinningClusters } from "./cluster.js";
 import { drawSymbol, SeededRng, type RandomSource } from "./rng.js";
-import type { Board, CascadeResult, EngineOptions, SpinResult } from "./types.js";
+import {
+  buildRemovalMask,
+  combinedSpecialMultiplier,
+  findActivatedMultipliers,
+  findTriggeredBombs,
+} from "./specials.js";
+import type { Board, CascadeResult, EngineOptions, Position, SpinResult } from "./types.js";
 
 function cloneBoard(board: Board): Board {
   return board.map((row) => [...row]);
@@ -13,11 +19,9 @@ export function generateBoard(rng: RandomSource): Board {
   );
 }
 
-function removeClusters(board: Board, clusters: CascadeResult["clusters"]): Board {
+function removeCells(board: Board, positions: Position[]): Board {
   const next = cloneBoard(board);
-  for (const cluster of clusters) {
-    for (const cell of cluster.cells) next[cell.row]![cell.col] = null;
-  }
+  for (const position of positions) next[position.row]![position.col] = null;
   return next;
 }
 
@@ -50,6 +54,7 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
   const rng = new SeededRng(seed);
   const recordBoards = options.recordBoards ?? true;
   const maxCascades = options.maxCascades ?? 100;
+  const specialsEnabled = options.specialsEnabled ?? true;
 
   let board = generateBoard(rng);
   let totalWin = 0;
@@ -58,14 +63,18 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
   const cascades: CascadeResult[] = [];
 
   for (let index = 1; index <= maxCascades; index += 1) {
-    const clusters = findWinningClusters(board);
+    const clusters = findWinningClusters(board, specialsEnabled);
     if (clusters.length === 0) break;
 
-    const multiplier = chainMultiplier(index);
+    const chain = chainMultiplier(index);
+    const bombs = specialsEnabled ? findTriggeredBombs(board, clusters) : [];
+    const multipliers = specialsEnabled ? findActivatedMultipliers(board, bombs, rng) : [];
+    const specialMultiplier = specialsEnabled ? combinedSpecialMultiplier(multipliers) : 1;
     const rawWin = clusters.reduce((sum, cluster) => sum + cluster.basePayout, 0);
-    const cascadeWin = rawWin * multiplier;
+    const cascadeWin = rawWin * chain * specialMultiplier;
+    const removedCells = buildRemovalMask(clusters, bombs);
     const boardBefore = recordBoards ? cloneBoard(board) : undefined;
-    const removed = removeClusters(board, clusters);
+    const removed = removeCells(board, removedCells);
     const boardAfterRemoval = recordBoards ? cloneBoard(removed) : undefined;
     board = applyGravityAndRefill(removed, rng);
     const boardAfterRefill = recordBoards ? cloneBoard(board) : undefined;
@@ -74,9 +83,13 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
 
     cascades.push({
       index,
-      chainMultiplier: multiplier,
+      chainMultiplier: chain,
+      specialMultiplier,
       chaosThresholdReached: index >= 7,
       clusters,
+      bombs,
+      multipliers,
+      removedCells,
       rawWin,
       cascadeWin,
       ...(boardBefore ? { boardBefore } : {}),
