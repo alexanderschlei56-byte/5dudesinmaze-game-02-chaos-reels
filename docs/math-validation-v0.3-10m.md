@@ -84,4 +84,4 @@ Before production math/certification is frozen:
 4. Verify Max-Win cap behavior explicitly with deterministic edge-case tests.
 5. Only change a payout scale again if the 100M aggregate provides statistically meaningful evidence of bias.
 
-Raw aggregate: `simulations/results/v0.3-10m-v4.json`.
+Raw aggregate: `docs/data/v0.3-10m-v4.json`.
