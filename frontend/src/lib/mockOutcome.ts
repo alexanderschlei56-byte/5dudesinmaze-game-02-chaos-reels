@@ -56,6 +56,8 @@ export const RENDERER_DEMO_SEQUENCE: PlaybackSequence = {
   cascades: [
     {
       id: 'down-cascade',
+      index: 1,
+      chainMultiplier: 1,
       gravity: 'down',
       boardBefore: initialBoard,
       boardAfterRemoval: firstAfterRemoval,
@@ -70,6 +72,8 @@ export const RENDERER_DEMO_SEQUENCE: PlaybackSequence = {
     },
     {
       id: 'gravity-flip-cascade',
+      index: 2,
+      chainMultiplier: 1.25,
       gravity: 'up',
       boardBefore: firstAfterRefill,
       boardAfterRemoval: secondAfterRemoval,
