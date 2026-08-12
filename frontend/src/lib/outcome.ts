@@ -26,6 +26,8 @@ export type Position = {
 
 export type PlaybackCascade = {
   id: string;
+  index: number;
+  chainMultiplier: number;
   gravity: GravityDirection;
   boardBefore: Board;
   boardAfterRemoval: Board;
@@ -71,7 +73,15 @@ export function assertBoard(board: Board, label = 'board'): void {
 export function assertPlaybackSequence(sequence: PlaybackSequence): void {
   assertBoard(sequence.initialBoard, `${sequence.id}.initialBoard`);
 
+  let expectedCascadeIndex = 1;
   for (const cascade of sequence.cascades) {
+    if (cascade.index !== expectedCascadeIndex) {
+      throw new Error(`${cascade.id} has cascade index ${cascade.index}; expected ${expectedCascadeIndex}`);
+    }
+    if (!Number.isFinite(cascade.chainMultiplier) || cascade.chainMultiplier < 1) {
+      throw new Error(`${cascade.id} has an invalid chain multiplier`);
+    }
+
     assertBoard(cascade.boardBefore, `${cascade.id}.boardBefore`);
     assertBoard(cascade.boardAfterRemoval, `${cascade.id}.boardAfterRemoval`);
     assertBoard(cascade.boardAfterRefill, `${cascade.id}.boardAfterRefill`);
@@ -84,5 +94,7 @@ export function assertPlaybackSequence(sequence: PlaybackSequence): void {
         throw new Error(`${cascade.id} removed cell ${positionKey(position)} must be null after removal`);
       }
     }
+
+    expectedCascadeIndex += 1;
   }
 }
