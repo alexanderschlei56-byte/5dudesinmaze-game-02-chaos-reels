@@ -332,9 +332,16 @@
       for (const cascade of sequence.cascades) {
         if (generation !== playbackGeneration) return;
         renderBoard(cascade.boardBefore);
+        await options.onPhase?.('match', cascade);
         await animateHighlight(cascade, generation, motionScale);
+        if (generation !== playbackGeneration) return;
+        await options.onPhase?.('explosion', cascade);
         await animateRemoval(cascade, generation, motionScale);
+        if (generation !== playbackGeneration) return;
+        await options.onPhase?.('cascade', cascade);
         await animateGravity(cascade, generation, motionScale);
+        if (generation !== playbackGeneration) return;
+        await options.onCascadeComplete?.(cascade);
         await pause(90 * motionScale, generation);
       }
     } finally {
