@@ -1,0 +1,44 @@
+name: Frontend Validation
+
+on:
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-validation.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Typecheck Svelte and TypeScript
+        working-directory: frontend
+        run: npm run check
+
+      - name: Build static frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Upload static build
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-reels-frontend-dist
+          path: frontend/dist
+          if-no-files-found: error

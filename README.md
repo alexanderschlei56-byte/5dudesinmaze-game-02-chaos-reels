@@ -16,29 +16,41 @@ CHAOS REELS is a 7×7 cluster/cascade casino-game concept built around connected
 - Chaos Meter + Chaos Events
 - CHAOS CORE
 - CHAOS RUN
-- Target RTP: 96% (development target; subject to simulation and validation)
+- Target RTP: 96%
 - Target volatility: Medium/High
-- Max Win target: 10,000×
+- Max Win: 10,000×
 - Deterministic server-side outcomes and replayability
 
 ## Math status
 
-Current math package: **v0.2.0**.
+Current development math: **v0.3 — frozen after independent 100M verification**.
 
-Implemented:
+Final 100M v2 reference:
 
-- deterministic RNG abstraction
-- 7×7 board generation
-- orthogonal 5+ cluster detection
-- deterministic highest-value Wild assignment
-- simultaneous removal, gravity and refill
-- bounded chain multipliers
-- Bomb 3×3 opportunity removal
-- Bomb-hit Multiplier activation
-- 10,000× hard cap
-- simulation metrics for RTP, hit rate, chain distribution and payout tail
+- measured RTP: **96.010970%**
+- target RTP: **96.00%**
+- hit rate: **22.659276%**
+- Chaos: **~1 / 105.01 paid spins**
+- CHAOS RUN: **~1 / 245.79 paid spins**
+- CHAOS CORE: **~1 / 796.10 paid spins**
+- hard Max Win: **10,000×**
 
-Current pre-Chaos reference calibration is approximately **78–79% RTP**. Chaos Meter, Chaos Events, CHAOS CORE and CHAOS RUN are intentionally not included yet and receive their own measurable RTP budgets.
+The math package owns board generation, clusters, cascades, Wild/Bomb/Multiplier rules, Chaos Meter, Chaos Events, CHAOS RUN, CHAOS CORE, payout calculation and the max-win cap. Frontend code must never recalculate or reinterpret the outcome.
+
+See `docs/math-validation-v0.3-100m.md` for the final development verification.
+
+## Frontend status
+
+M4 — Frontend MVP is in progress.
+
+Frontend stack for the Stake Engine v1 client:
+
+- **Svelte 5**
+- **PixiJS 8**
+- **TypeScript**
+- **Vite static build**
+
+5DU-48 establishes the responsive shell and HUD. Production board rendering, state-machine behavior and RGS communication remain separated into 5DU-49 through 5DU-51.
 
 ## Repository structure
 
@@ -55,4 +67,4 @@ The math engine determines the complete game result. The frontend only presents 
 
 ## Status
 
-Math & balancing phase — v0.2 special-symbol layer implemented; Chaos math is next.
+**M3 Math & Balancing complete. M4 Frontend MVP in progress.**
