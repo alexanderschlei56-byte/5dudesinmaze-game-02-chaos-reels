@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import BoardStage from './lib/BoardStage.svelte';
-  import GameMenu, { type GameMenuTab } from './lib/GameMenu.svelte';
+  import GameMenu from './lib/GameMenu.svelte';
+  import type { GameMenuTab } from './lib/gameMenuTypes';
   import { FULL_CHAOS_PRESENTATION, PRESENTATION_DEMOS } from './lib/mockPresentation';
   import type { Board, PlaybackOptions, PlaybackSequence } from './lib/outcome';
   import { isPublicReplayUrl, loadPublicReplay, type PublicReplayResult } from './lib/publicReplay';
@@ -223,7 +224,6 @@
     } catch (error) {
       integrationError = errorMessage(error);
       if (stakeSession && stakeSnapshot) {
-        // Keep the authenticated session visible and blocked if active-round parsing failed.
         integrationMode = 'stake';
       } else if (isPublicReplayUrl(window.location.href)) {
         integrationMode = 'replay';
@@ -282,7 +282,7 @@
       try {
         stakeSnapshot = stakeSession.current;
       } catch {
-        // Authentication state may not exist if the request failed before auth.
+        // Session was not established.
       }
       integrationError = errorMessage(error);
     }
@@ -361,34 +361,16 @@
         {integrationLabel()}
       </div>
       {#if allowFastMode()}
-        <button
-          class:active={fastMode}
-          class="icon-button"
-          type="button"
-          aria-pressed={fastMode}
-          disabled={hud.spinning}
-          onclick={() => (fastMode = !fastMode)}
-        >FAST</button>
+        <button class:active={fastMode} class="icon-button" type="button" aria-pressed={fastMode} disabled={hud.spinning} onclick={() => (fastMode = !fastMode)}>FAST</button>
       {/if}
-      <button
-        class="icon-button"
-        type="button"
-        aria-pressed={!hud.soundEnabled}
-        aria-label="Toggle sound"
-        onclick={() => (hud = { ...hud, soundEnabled: !hud.soundEnabled })}
-      >{hud.soundEnabled ? 'SOUND' : 'MUTED'}</button>
+      <button class="icon-button" type="button" aria-pressed={!hud.soundEnabled} aria-label="Toggle sound" onclick={() => (hud = { ...hud, soundEnabled: !hud.soundEnabled })}>{hud.soundEnabled ? 'SOUND' : 'MUTED'}</button>
       <button class="icon-button" type="button" aria-expanded={showInfo} onclick={() => (showInfo = !showInfo)}>INFO</button>
     </div>
   </header>
 
   <section class="meter-panel" aria-label="Chaos meter">
-    <div class="meter-labels">
-      <span>CHAOS METER</span>
-      <strong>{hud.chaosEnergy}/100</strong>
-    </div>
-    <div class="meter-track">
-      <div class="meter-fill" style={`width: ${Math.min(100, hud.chaosEnergy)}%`}></div>
-    </div>
+    <div class="meter-labels"><span>CHAOS METER</span><strong>{hud.chaosEnergy}/100</strong></div>
+    <div class="meter-track"><div class="meter-fill" style={`width: ${Math.min(100, hud.chaosEnergy)}%`}></div></div>
   </section>
 
   <section class="playfield" aria-label="Game area">
@@ -397,14 +379,9 @@
       <strong>{presentation.state.replaceAll('_', ' ').toUpperCase()}</strong>
     </div>
 
-    <div class:active={hud.chain > 0} class="chain-badge">
-      <span>CHAIN</span>
-      <strong>{hud.chain > 0 ? `×${hud.chain}` : '—'}</strong>
-    </div>
+    <div class:active={hud.chain > 0} class="chain-badge"><span>CHAIN</span><strong>{hud.chain > 0 ? `×${hud.chain}` : '—'}</strong></div>
 
-    <div class="board-frame">
-      <BoardStage bind:this={boardStage} initialBoard={FULL_CHAOS_PRESENTATION.base.sequence.initialBoard} />
-    </div>
+    <div class="board-frame"><BoardStage bind:this={boardStage} initialBoard={FULL_CHAOS_PRESENTATION.base.sequence.initialBoard} /></div>
 
     {#if integrationError}
       <div class="error-banner" role="alert">
@@ -432,7 +409,7 @@
     {/if}
 
     <button class="spin-button" type="button" disabled={spinDisabled()} onclick={() => void handleSpin()}>
-      <span>{hud.spinning ? '...' : integrationMode === 'replay' ? (replayHasPlayed ? 'AGAIN' : 'PLAY') : 'SPIN'}</span>
+      <span>{hud.spinning ? '...' : integrationMode === 'replay' ? (replayHasPlayed ? 'AGAIN' : 'PLAY') : currentSocialCasino() ? 'PLAY' : 'SPIN'}</span>
     </button>
 
     <div class="stat win"><span>{currentSocialCasino() ? 'RESULT' : 'WIN'}</span><strong>{winText()}</strong></div>
@@ -447,9 +424,7 @@
       <label>
         <span>FIXED DEV SCENARIO</span>
         <select bind:value={selectedScenarioId} disabled={hud.spinning} onchange={showSelectedInitialBoard}>
-          {#each PRESENTATION_DEMOS as demo}
-            <option value={demo.id}>{demo.label}</option>
-          {/each}
+          {#each PRESENTATION_DEMOS as demo}<option value={demo.id}>{demo.label}</option>{/each}
         </select>
       </label>
     </div>
