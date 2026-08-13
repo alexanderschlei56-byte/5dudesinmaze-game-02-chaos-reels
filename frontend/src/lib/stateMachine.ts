@@ -1,4 +1,5 @@
 import { formatChainLabel } from './animation/chainVfx';
+import { formatCascadeFeedback } from './animation/multiplierVfx';
 import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
 import {
   assertSpinPresentationOutcome,
@@ -99,11 +100,12 @@ export class SpinPresentationMachine {
     await this.board.playSequence(sequence, {
       motionScale,
       hooks: {
-        onCascadeStart: (_cascade, index) => {
+        onCascadeStart: (cascade, index) => {
           this.transition('match');
           const meta = outcome.base.cascades[index];
           if (meta) {
-            this.patch({ chain: meta.chain, featureLabel: formatChainLabel(meta.chain) });
+            const chainLabel = formatChainLabel(meta.chain);
+            this.patch({ chain: meta.chain, featureLabel: formatCascadeFeedback(cascade, chainLabel) });
           }
         },
         onHighlightComplete: () => {
