@@ -1,9 +1,12 @@
 import {
+  PLAYBACK_MULTIPLIER_VALUES,
   assertBoard,
   assertPlaybackSequence,
   type Board,
   type GravityDirection,
   type PlaybackCascade,
+  type PlaybackMultiplierActivation,
+  type PlaybackMultiplierValue,
   type PlaybackSequence,
   type Position
 } from './outcome';
@@ -49,6 +52,7 @@ type CascadeEvent = EventBase & {
   boardAfterRemoval: Board;
   boardAfterRefill: Board;
   removedCells: Position[];
+  multipliers?: PlaybackMultiplierActivation[];
   winAfter: number;
   chain: number;
   chaosEnergyAfter: number;
@@ -140,6 +144,26 @@ function positionsField(record: Record<string, unknown>, key: string, label: str
   });
 }
 
+function optionalMultipliers(record: Record<string, unknown>, label: string): PlaybackMultiplierActivation[] | undefined {
+  const value = record.multipliers;
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new Error(`${label}.multipliers must be an array`);
+
+  return value.map((item, index) => {
+    const activationLabel = `${label}.multipliers[${index}]`;
+    const activation = asRecord(item, activationLabel);
+    const position = asRecord(activation.position, `${activationLabel}.position`);
+    const row = integerField(position, 'row', `${activationLabel}.position`);
+    const col = integerField(position, 'col', `${activationLabel}.position`);
+    if (row < 0 || row > 6 || col < 0 || col > 6) throw new Error(`${activationLabel}.position is outside 7x7 board`);
+    const rawValue = integerField(activation, 'value', activationLabel);
+    if (!PLAYBACK_MULTIPLIER_VALUES.includes(rawValue as PlaybackMultiplierValue)) {
+      throw new Error(`${activationLabel}.value ${rawValue}x is unsupported`);
+    }
+    return { position: { row, col }, value: rawValue as PlaybackMultiplierValue };
+  });
+}
+
 function optionalAudit(record: Record<string, unknown>, label: string): ReplayAuditMetadata | undefined {
   const value = record.audit;
   if (value === undefined) return undefined;
@@ -183,6 +207,7 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
     const winAfter = numberField(record, 'winAfter', label);
     const chain = integerField(record, 'chain', label);
     const chaosEnergyAfter = numberField(record, 'chaosEnergyAfter', label);
+    const multipliers = optionalMultipliers(record, label);
     if (winAfter < 0 || chain < 1 || chaosEnergyAfter < 0 || chaosEnergyAfter > 100) {
       throw new Error(`${label} contains invalid cumulative values`);
     }
@@ -196,6 +221,7 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
       boardAfterRemoval: boardField(record, 'boardAfterRemoval', label),
       boardAfterRefill: boardField(record, 'boardAfterRefill', label),
       removedCells: positionsField(record, 'removedCells', label),
+      ...(multipliers ? { multipliers } : {}),
       winAfter,
       chain,
       chaosEnergyAfter
@@ -323,7 +349,8 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
         boardBefore: event.boardBefore,
         boardAfterRemoval: event.boardAfterRemoval,
         boardAfterRefill: event.boardAfterRefill,
-        removedCells: event.removedCells
+        removedCells: event.removedCells,
+        ...(event.multipliers ? { multipliers: event.multipliers } : {})
       };
 
       if (!activeFeature) {

@@ -119,6 +119,10 @@ async function runFreshRoundSmoke(): Promise<void> {
   assert(result.outcome.replay?.roundId === '51001', 'parsed outcome should preserve RGS betID as round ID');
   assert(result.outcome.replay?.payoutMultiplier === 820, 'parsed outcome should preserve 8.20x payout multiplier');
 
+  const activation = result.outcome.base.sequence.cascades[0]?.multipliers?.[0];
+  assert(activation?.value === 5, 'server multiplier activation should preserve 5x value');
+  assert(activation.position.row === 4 && activation.position.col === 1, 'server multiplier activation should preserve position');
+
   const board = new InstantBoardPort();
   const snapshots: PresentationSnapshot[] = [];
   const machine = new SpinPresentationMachine(board, (snapshot) => snapshots.push(snapshot));
@@ -127,6 +131,10 @@ async function runFreshRoundSmoke(): Promise<void> {
   assert(machine.current.state === 'idle', 'presentation must return to idle');
   assert(machine.current.win === 8.2, 'presentation must end at the RGS supplied total win');
   assert(snapshots.some((snapshot) => snapshot.state === 'chaos_event'), 'parsed round should traverse chaos_event state');
+  assert(
+    snapshots.some((snapshot) => snapshot.featureLabel?.includes('MULTIPLIER · 5×')),
+    'presentation should surface the server supplied 5x multiplier feedback'
+  );
   assert(board.board !== null, 'presentation should leave a deterministic final board');
 
   await session.recordPresentationProgress('presentation_complete');
@@ -144,6 +152,7 @@ async function runResumeSmoke(): Promise<void> {
   assert(initialized.activeRound?.active === true, 'authenticate should surface the mock active round');
   assert(initialized.resumeOutcome !== null, 'active round must parse into a resume presentation');
   assert(initialized.resumeOutcome?.replay?.roundId === '51001', 'resume outcome must preserve round identity');
+  assert(initialized.resumeOutcome?.base.sequence.cascades[0]?.multipliers?.[0]?.value === 5, 'resume should preserve multiplier activation');
 
   const board = new InstantBoardPort();
   const machine = new SpinPresentationMachine(board, () => undefined);
@@ -157,4 +166,4 @@ async function runResumeSmoke(): Promise<void> {
 await runAnimationControllerSmoke();
 await runFreshRoundSmoke();
 await runResumeSmoke();
-console.log('CHAOS REELS Stake + animation integration smoke: PASS');
+console.log('CHAOS REELS Stake + animation + multiplier integration smoke: PASS');

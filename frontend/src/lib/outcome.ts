@@ -13,7 +13,10 @@ export const SYMBOL_IDS = [
   'multiplier'
 ] as const;
 
+export const PLAYBACK_MULTIPLIER_VALUES = [2, 3, 5, 10, 25] as const;
+
 export type SymbolId = (typeof SYMBOL_IDS)[number];
+export type PlaybackMultiplierValue = (typeof PLAYBACK_MULTIPLIER_VALUES)[number];
 export type Cell = SymbolId | null;
 export type Board = Cell[][];
 export type GravityDirection = 'down' | 'up';
@@ -23,6 +26,11 @@ export type Position = {
   col: number;
 };
 
+export type PlaybackMultiplierActivation = {
+  position: Position;
+  value: PlaybackMultiplierValue;
+};
+
 export type PlaybackCascade = {
   id: string;
   gravity: GravityDirection;
@@ -30,6 +38,7 @@ export type PlaybackCascade = {
   boardAfterRemoval: Board;
   boardAfterRefill: Board;
   removedCells: Position[];
+  multipliers?: PlaybackMultiplierActivation[];
 };
 
 export type PlaybackSequence = {
@@ -81,6 +90,8 @@ export function assertPlaybackSequence(sequence: PlaybackSequence): void {
     assertBoard(cascade.boardAfterRemoval, `${cascade.id}.boardAfterRemoval`);
     assertBoard(cascade.boardAfterRefill, `${cascade.id}.boardAfterRefill`);
 
+    const removed = new Set(cascade.removedCells.map(positionKey));
+
     for (const position of cascade.removedCells) {
       if (position.row < 0 || position.row > 6 || position.col < 0 || position.col > 6) {
         throw new Error(`${cascade.id} contains an out-of-range removed cell`);
@@ -88,6 +99,28 @@ export function assertPlaybackSequence(sequence: PlaybackSequence): void {
       if (cascade.boardAfterRemoval[position.row]?.[position.col] !== null) {
         throw new Error(`${cascade.id} removed cell ${positionKey(position)} must be null after removal`);
       }
+    }
+
+    const multiplierPositions = new Set<string>();
+    for (const activation of cascade.multipliers ?? []) {
+      const { position, value } = activation;
+      const key = positionKey(position);
+      if (position.row < 0 || position.row > 6 || position.col < 0 || position.col > 6) {
+        throw new Error(`${cascade.id} contains an out-of-range multiplier activation`);
+      }
+      if (!PLAYBACK_MULTIPLIER_VALUES.includes(value)) {
+        throw new Error(`${cascade.id} multiplier ${String(value)}x is unsupported`);
+      }
+      if (cascade.boardBefore[position.row]?.[position.col] !== 'multiplier') {
+        throw new Error(`${cascade.id} multiplier activation ${key} must point to a multiplier symbol`);
+      }
+      if (!removed.has(key)) {
+        throw new Error(`${cascade.id} multiplier activation ${key} must be removed by the cascade`);
+      }
+      if (multiplierPositions.has(key)) {
+        throw new Error(`${cascade.id} contains duplicate multiplier activation ${key}`);
+      }
+      multiplierPositions.add(key);
     }
   }
 }

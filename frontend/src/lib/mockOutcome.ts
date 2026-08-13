@@ -5,7 +5,7 @@ const initialBoard: Board = [
   ['crystal', 'core', 'diamond', 'crown', 'lightning', 'comet', 'orb'],
   ['core', 'diamond', 'crown', 'lightning', 'comet', 'orb', 'crystal'],
   ['diamond', 'crown', 'lightning', 'comet', 'orb', 'crystal', 'core'],
-  ['plasma', 'plasma', 'crown', 'orb', 'crystal', 'core', 'diamond'],
+  ['plasma', 'multiplier', 'crown', 'orb', 'crystal', 'core', 'diamond'],
   ['plasma', 'orb', 'comet', 'crystal', 'core', 'diamond', 'crown'],
   ['plasma', 'plasma', 'comet', 'core', 'diamond', 'crown', 'lightning']
 ];
@@ -66,7 +66,8 @@ export const RENDERER_DEMO_SEQUENCE: PlaybackSequence = {
         { row: 5, col: 0 },
         { row: 6, col: 0 },
         { row: 6, col: 1 }
-      ]
+      ],
+      multipliers: [{ position: { row: 4, col: 1 }, value: 5 }]
     },
     {
       id: 'gravity-flip-cascade',
