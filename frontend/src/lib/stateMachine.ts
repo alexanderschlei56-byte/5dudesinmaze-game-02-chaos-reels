@@ -1,3 +1,4 @@
+import { formatChainLabel } from './animation/chainVfx';
 import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
 import {
   assertSpinPresentationOutcome,
@@ -102,7 +103,7 @@ export class SpinPresentationMachine {
           this.transition('match');
           const meta = outcome.base.cascades[index];
           if (meta) {
-            this.patch({ chain: meta.chain, featureLabel: `CHAIN ${meta.chain}` });
+            this.patch({ chain: meta.chain, featureLabel: formatChainLabel(meta.chain) });
           }
         },
         onHighlightComplete: () => {
@@ -119,7 +120,7 @@ export class SpinPresentationMachine {
               win: meta.winAfter,
               chain: meta.chain,
               chaosEnergy: meta.chaosEnergyAfter,
-              featureLabel: `CHAIN ${meta.chain}`
+              featureLabel: formatChainLabel(meta.chain)
             });
           }
         }
