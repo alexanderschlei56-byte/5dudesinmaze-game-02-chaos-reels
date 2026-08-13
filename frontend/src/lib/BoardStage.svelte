@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { AnimationController } from './animation/AnimationController';
   import { planCascadeMotion } from './animation/boardMotion';
+  import { getChainVfxProfile } from './animation/chainVfx';
   import { easeOutBack, easeOutCubic, lerp } from './animation/easing';
   import type { AnimationStepContext } from './animation/types';
   import {
@@ -146,7 +147,28 @@
     if (generation === playbackGeneration) renderBoard(cascade.boardAfterRefill);
   }
 
-  async function animateChainPhase(generation: number, duration: number) { const nodes = [...symbolNodes.values()]; await tween(duration, generation, (progress) => { const pulse = 1 + Math.sin(progress * Math.PI) * 0.045; for (const node of nodes) node.scale.set(pulse); }); }
+  async function animateChainPhase(generation: number, duration: number, chain: number) {
+    const profile = getChainVfxProfile(chain);
+    const nodes = [...symbolNodes.values()];
+    await tween(duration, generation, (progress) => {
+      const wave = profile.chaosTransition
+        ? Math.pow(Math.sin(progress * Math.PI * 2), 2)
+        : Math.sin(progress * Math.PI);
+      const pulse = 1 + (profile.pulseScale - 1) * wave;
+      for (const node of nodes) {
+        node.scale.set(pulse);
+        node.alpha = Math.min(1, 0.9 + profile.glowAlpha * 0.1 * wave);
+        node.rotation = profile.chaosTransition ? Math.sin(progress * Math.PI * 2) * 0.02 : 0;
+      }
+    });
+    for (const node of nodes) {
+      node.scale.set(1);
+      node.alpha = 1;
+      node.rotation = 0;
+    }
+    app?.render();
+  }
+
   async function pause(duration: number, generation: number) { await tween(duration, generation, () => undefined); }
   function cascadeFrom(context: AnimationStepContext): PlaybackCascade { if (!context.cascade) throw new Error('Cascade animation phase requires cascade data'); return context.cascade; }
 
@@ -161,7 +183,7 @@
       clear: async (context) => commitClear(cascadeFrom(context), generation, context.timings.clear * context.motionScale),
       gravity: async (context) => animateGravityPhase(cascadeFrom(context), generation, context.timings.gravity * context.motionScale),
       refill: async (context) => animateRefillPhase(cascadeFrom(context), generation, context.timings.refill * context.motionScale),
-      chain: async (context) => animateChainPhase(generation, context.timings.chainUpdate * context.motionScale),
+      chain: async (context) => animateChainPhase(generation, context.timings.chainUpdate * context.motionScale, context.chain ?? 1),
       pause: async (durationMs) => pause(durationMs, generation)
     });
     try { await controller.play(sequence, { motionScale: Math.max(0, options.motionScale ?? 1), hooks: options.hooks, isCancelled: () => disposed || generation !== playbackGeneration }); }
