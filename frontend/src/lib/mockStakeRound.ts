@@ -33,6 +33,7 @@ export const FIXED_STAKE_ROUND: StakeRoundEnvelope = {
       boardAfterRemoval: down.boardAfterRemoval,
       boardAfterRefill: down.boardAfterRefill,
       removedCells: down.removedCells,
+      multipliers: down.multipliers,
       winAfter: 1.1,
       chain: 1,
       chaosEnergyAfter: 100
