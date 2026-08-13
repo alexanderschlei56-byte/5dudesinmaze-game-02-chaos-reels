@@ -1,3 +1,5 @@
+import { AnimationController } from '../src/lib/animation/AnimationController';
+import { planCascadeMotion } from '../src/lib/animation/boardMotion';
 import { createMockRgsTransport } from '../src/lib/mockRgs';
 import type { Board, PlaybackOptions, PlaybackSequence } from '../src/lib/outcome';
 import { StakeRgsClient, type StakeLaunchParams } from '../src/lib/rgs';
@@ -13,6 +15,73 @@ const launch: StakeLaunchParams = {
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Integration smoke assertion failed: ${message}`);
+}
+
+function emptyBoard(): Board {
+  return Array.from({ length: 7 }, () => Array.from({ length: 7 }, () => null));
+}
+
+async function runAnimationControllerSmoke(): Promise<void> {
+  const boardBefore = emptyBoard();
+  boardBefore[0]![0] = 'plasma';
+  boardBefore[1]![0] = 'orb';
+
+  const boardAfterRemoval = emptyBoard();
+  boardAfterRemoval[0]![0] = 'plasma';
+  boardAfterRemoval[1]![0] = 'orb';
+
+  const boardAfterRefill = emptyBoard();
+  boardAfterRefill[0]![0] = 'crystal';
+  boardAfterRefill[1]![0] = 'core';
+  boardAfterRefill[2]![0] = 'diamond';
+  boardAfterRefill[3]![0] = 'crown';
+  boardAfterRefill[4]![0] = 'lightning';
+  boardAfterRefill[5]![0] = 'plasma';
+  boardAfterRefill[6]![0] = 'orb';
+
+  const plan = planCascadeMotion(boardAfterRemoval, boardAfterRefill, 'down');
+  assert(plan.survivorMoves.length === 2, 'animation gravity plan should preserve two survivors');
+  assert(plan.spawnPositions.length === 5, 'animation refill plan should create five symbols');
+  assert(plan.boardAfterGravity[5]?.[0] === 'plasma', 'plasma survivor should land at row 5');
+  assert(plan.boardAfterGravity[6]?.[0] === 'orb', 'orb survivor should land at row 6');
+
+  const sequence: PlaybackSequence = {
+    id: 'animation-smoke',
+    initialBoard: boardBefore,
+    cascades: [
+      {
+        id: 'animation-smoke-c1',
+        gravity: 'down',
+        boardBefore,
+        boardAfterRemoval,
+        boardAfterRefill,
+        removedCells: []
+      }
+    ]
+  };
+
+  const phases: string[] = [];
+  const done = async () => undefined;
+  const controller = new AnimationController({
+    drop: done,
+    match: done,
+    explode: done,
+    clear: done,
+    gravity: done,
+    refill: done,
+    chain: done,
+    pause: async () => undefined
+  });
+
+  await controller.play(sequence, {
+    motionScale: 0,
+    onPhase: (event) => phases.push(event.phase)
+  });
+
+  assert(
+    phases.join(',') === 'drop,match,explode,clear,gravity,refill,chain,complete',
+    `animation phase order should be deterministic, got ${phases.join(',')}`
+  );
 }
 
 class InstantBoardPort implements BoardPlaybackPort {
@@ -85,6 +154,7 @@ async function runResumeSmoke(): Promise<void> {
   assert(!client.isRoundActive(), 'resumed round must be inactive after settlement');
 }
 
+await runAnimationControllerSmoke();
 await runFreshRoundSmoke();
 await runResumeSmoke();
-console.log('CHAOS REELS Stake integration smoke: PASS');
+console.log('CHAOS REELS Stake + animation integration smoke: PASS');
