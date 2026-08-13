@@ -1,5 +1,6 @@
 import { AnimationController } from '../src/lib/animation/AnimationController';
 import { planCascadeMotion } from '../src/lib/animation/boardMotion';
+import { getWinPresentationProfile } from '../src/lib/animation/winPresentation';
 import { createMockRgsTransport } from '../src/lib/mockRgs';
 import type { Board, PlaybackOptions, PlaybackSequence } from '../src/lib/outcome';
 import { StakeRgsClient, type StakeLaunchParams } from '../src/lib/rgs';
@@ -19,6 +20,27 @@ function assert(condition: unknown, message: string): asserts condition {
 
 function emptyBoard(): Board {
   return Array.from({ length: 7 }, () => Array.from({ length: 7 }, () => null));
+}
+
+function runWinPresentationSmoke(): void {
+  const cases = [
+    [9.99, 'none'],
+    [10, 'big'],
+    [24.99, 'big'],
+    [25, 'mega'],
+    [49.99, 'mega'],
+    [50, 'insane'],
+    [99.99, 'insane'],
+    [100, 'chaos'],
+    [249.99, 'chaos'],
+    [250, 'jackpot']
+  ] as const;
+
+  for (const [win, expectedTier] of cases) {
+    const profile = getWinPresentationProfile(win);
+    assert(profile.tier === expectedTier, `${win}x should resolve to ${expectedTier}, got ${profile.tier}`);
+    assert(profile.holdMs <= 480, `${expectedTier} presentation must stay short and non-suspenseful`);
+  }
 }
 
 async function runAnimationControllerSmoke(): Promise<void> {
@@ -135,7 +157,24 @@ async function runFreshRoundSmoke(): Promise<void> {
     snapshots.some((snapshot) => snapshot.featureLabel?.includes('MULTIPLIER · 5×')),
     'presentation should surface the server supplied 5x multiplier feedback'
   );
+  assert(
+    snapshots.some((snapshot) => snapshot.state === 'settle' && snapshot.featureLabel === 'RESULT'),
+    'sub-10x win should use normal result presentation'
+  );
   assert(board.board !== null, 'presentation should leave a deterministic final board');
+
+  const megaOutcome = structuredClone(result.outcome);
+  if (!megaOutcome.chaosEvent || !megaOutcome.replay) throw new Error('win presentation smoke requires chaos event fixture');
+  megaOutcome.chaosEvent.winAfter = 25;
+  megaOutcome.totalWin = 25;
+  megaOutcome.replay.payoutMultiplier = 2500;
+  const megaSnapshots: PresentationSnapshot[] = [];
+  const megaMachine = new SpinPresentationMachine(new InstantBoardPort(), (snapshot) => megaSnapshots.push(snapshot));
+  await megaMachine.play(megaOutcome, { motionScale: 0 });
+  assert(
+    megaSnapshots.some((snapshot) => snapshot.state === 'settle' && snapshot.featureLabel === 'MEGA · 25.00×'),
+    '25x outcome should present MEGA tier'
+  );
 
   await session.recordPresentationProgress('presentation_complete');
   const settled = await session.settleIfActive();
@@ -163,7 +202,8 @@ async function runResumeSmoke(): Promise<void> {
   assert(!client.isRoundActive(), 'resumed round must be inactive after settlement');
 }
 
+runWinPresentationSmoke();
 await runAnimationControllerSmoke();
 await runFreshRoundSmoke();
 await runResumeSmoke();
-console.log('CHAOS REELS Stake + animation + multiplier integration smoke: PASS');
+console.log('CHAOS REELS Stake + animation + multiplier + win presentation integration smoke: PASS');

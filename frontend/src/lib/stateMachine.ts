@@ -1,5 +1,6 @@
 import { formatChainLabel } from './animation/chainVfx';
 import { formatCascadeFeedback } from './animation/multiplierVfx';
+import { formatWinPresentation, getWinPresentationProfile } from './animation/winPresentation';
 import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
 import {
   assertSpinPresentationOutcome,
@@ -188,13 +189,14 @@ export class SpinPresentationMachine {
 
       this.transition('settle');
       this.board.showBoard(outcome.finalBoard);
+      const winPresentation = getWinPresentationProfile(outcome.totalWin);
       this.patch({
         win: outcome.totalWin,
         chaosEnergy: outcome.finalChaosEnergy,
         chain: 0,
-        featureLabel: 'RESULT'
+        featureLabel: formatWinPresentation(outcome.totalWin)
       });
-      await delay(120 * motionScale);
+      await delay(winPresentation.holdMs * motionScale);
       this.transition('idle');
       this.patch({ busy: false, featureLabel: null });
     } catch (error) {
