@@ -15,6 +15,7 @@ import {
   cuesForCascadeStart,
   cuesForChainUpdate
 } from './audio/cuePlanner';
+import { playAudioCues, syncAudioMix } from './audio/runtime';
 import type { AudioCue } from './audio/types';
 import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
 import {
@@ -98,11 +99,13 @@ export class SpinPresentationMachine {
   }
 
   private emitAudio(cues: readonly AudioCue[]): void {
-    if (cues.length > 0) this.onAudio?.(cues);
+    if (cues.length === 0) return;
+    (this.onAudio ?? playAudioCues)(cues);
   }
 
   private patch(patch: Partial<PresentationSnapshot>): void {
     this.snapshot = { ...this.snapshot, ...patch };
+    syncAudioMix(this.snapshot.state, this.snapshot.chain, this.snapshot.chaosEnergy);
     this.emit();
   }
 
