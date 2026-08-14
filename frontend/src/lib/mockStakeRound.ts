@@ -81,9 +81,8 @@ export const FIXED_STAKE_ROUND: StakeRoundEnvelope = {
   ]
 };
 
-const SYMBOL_ORDER: readonly SymbolId[] = [
-  'plasma', 'orb', 'crystal', 'core', 'diamond', 'crown',
-  'lightning', 'comet', 'wild', 'bomb', 'chaos', 'multiplier'
+const REGULAR_SYMBOL_ORDER: readonly SymbolId[] = [
+  'plasma', 'orb', 'crystal', 'core', 'diamond', 'crown', 'lightning', 'comet'
 ];
 
 const DEV_WIN_VARIANTS = [8.2, 2.6, 13.4, 0.9, 27.5] as const;
@@ -91,9 +90,9 @@ const DEV_WIN_VARIANTS = [8.2, 2.6, 13.4, 0.9, 27.5] as const;
 function remapBoard(board: Board, offset: number): Board {
   return board.map((row) => row.map((symbol) => {
     if (symbol === null) return null;
-    const index = SYMBOL_ORDER.indexOf(symbol);
+    const index = REGULAR_SYMBOL_ORDER.indexOf(symbol);
     if (index < 0) return symbol;
-    return SYMBOL_ORDER[(index + offset) % SYMBOL_ORDER.length] ?? symbol;
+    return REGULAR_SYMBOL_ORDER[(index + offset) % REGULAR_SYMBOL_ORDER.length] ?? symbol;
   }));
 }
 
