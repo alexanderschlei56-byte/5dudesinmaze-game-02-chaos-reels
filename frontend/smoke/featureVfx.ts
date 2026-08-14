@@ -50,19 +50,32 @@ function validateProfiles(): void {
   assert(high.pulseScale > low.pulseScale, 'CHAOS RUN pulse must rise with the supplied level');
 }
 
+function assertSpatial(snapshot: PresentationSnapshot, label: string): void {
+  const profile = snapshot.featureVfx;
+  assert(profile, `${label} must contain a feature VFX profile`);
+  assert(typeof profile.focusX === 'number' && profile.focusX >= 0 && profile.focusX <= 100, `${label} focusX must map to the board`);
+  assert(typeof profile.focusY === 'number' && profile.focusY >= 0 && profile.focusY <= 100, `${label} focusY must map to the board`);
+  assert(typeof profile.affectedCells === 'number' && profile.affectedCells > 0, `${label} must derive affected cells from outcome playback`);
+}
+
 async function validateFullFlow(): Promise<void> {
   const snapshots: PresentationSnapshot[] = [];
   const machine = new SpinPresentationMachine(new InstantBoardPort(), (snapshot) => snapshots.push(snapshot));
   await machine.play(FULL_CHAOS_PRESENTATION, { motionScale: 0 });
 
-  assert(snapshots.some((snapshot) => snapshot.featureVfx?.kind === 'gravity_flip'), 'full flow must expose GRAVITY FLIP VFX');
-  assert(snapshots.some((snapshot) => snapshot.featureVfx?.kind === 'chaos_core'), 'full flow must expose CHAOS CORE VFX');
+  const gravitySnapshot = snapshots.find((snapshot) => snapshot.featureVfx?.kind === 'gravity_flip');
+  assert(gravitySnapshot, 'full flow must expose GRAVITY FLIP VFX');
+  assertSpatial(gravitySnapshot, 'GRAVITY FLIP');
+  assert(gravitySnapshot.featureVfx?.direction === 'up', 'GRAVITY FLIP must use the outcome gravity direction');
 
-  const runProfiles = snapshots
-    .filter((snapshot) => snapshot.featureVfx?.kind === 'chaos_run')
-    .map((snapshot) => snapshot.featureVfx!);
+  const coreSnapshot = snapshots.find((snapshot) => snapshot.featureVfx?.kind === 'chaos_core');
+  assert(coreSnapshot, 'full flow must expose CHAOS CORE VFX');
+  assertSpatial(coreSnapshot, 'CHAOS CORE');
 
+  const runSnapshots = snapshots.filter((snapshot) => snapshot.featureVfx?.kind === 'chaos_run');
+  const runProfiles = runSnapshots.map((snapshot) => snapshot.featureVfx!);
   assert(runProfiles.length >= 2, 'full flow must expose CHAOS RUN VFX for each round');
+  for (const [index, snapshot] of runSnapshots.entries()) assertSpatial(snapshot, `CHAOS RUN ${index + 1}`);
   assert(runProfiles.at(-1)!.intensity >= runProfiles[0]!.intensity, 'later supplied CHAOS RUN levels must not reduce visual intensity');
   assert(machine.current.state === 'idle', 'full flow must return to idle');
   assert(machine.current.featureVfx == null, 'feature VFX must clear after playback');
@@ -70,4 +83,4 @@ async function validateFullFlow(): Promise<void> {
 
 validateProfiles();
 await validateFullFlow();
-console.log('CHAOS REELS feature VFX smoke: PASS');
+console.log('CHAOS REELS spatial feature VFX smoke: PASS');
