@@ -63,7 +63,7 @@ test('production shell stays readable and usable across browser/device projects'
   await info.getByRole('button', { name: 'SETTINGS' }).click();
   await expect(info.locator('.settings-actions')).toBeVisible();
 
-  await page.getByRole('button', { name: 'INFO' }).click();
+  await info.getByRole('button', { name: 'CLOSE' }).click();
   await expect(info).toBeHidden();
 
   await spin.click();
