@@ -85,7 +85,7 @@ const REGULAR_SYMBOL_ORDER: readonly SymbolId[] = [
   'plasma', 'orb', 'crystal', 'core', 'diamond', 'crown', 'lightning', 'comet'
 ];
 
-const DEV_WIN_VARIANTS = [8.2, 2.6, 13.4, 0.9, 27.5] as const;
+const DEV_WIN_VARIANTS = [8.2, 0, 2.6, 13.4, 27.5] as const;
 
 function remapBoard(board: Board, offset: number): Board {
   return board.map((row) => row.map((symbol) => {
@@ -104,6 +104,37 @@ function scaledWin(value: number, scale: number): number {
   return Math.round(value * scale * 100) / 100;
 }
 
+function createDevLossRound(sequence: number, variantIndex: number, symbolOffset: number): StakeRoundEnvelope {
+  const board = remapBoard(down.boardBefore, symbolOffset);
+  return {
+    roundId: `dev-round-${String(sequence + 1).padStart(4, '0')}`,
+    simulationId: 401_000 + sequence,
+    mode: 'BASE',
+    payoutMultiplier: 0,
+    events: [
+      {
+        index: 0,
+        type: 'spin_start',
+        contractVersion: '1',
+        initialBoard: board,
+        audit: {
+          serverSeedHash: 'development-only-hash',
+          clientSeed: `development-only-client-seed-${variantIndex + 1}`,
+          nonce: sequence + 1
+        }
+      },
+      {
+        index: 1,
+        type: 'final',
+        totalWin: 0,
+        finalChaosEnergy: 0,
+        finalBoard: board,
+        capped: false
+      }
+    ]
+  };
+}
+
 /**
  * Deterministic DEV-only round stream used when the game is opened without
  * Stake launch parameters. This intentionally varies local QA spins while
@@ -113,9 +144,13 @@ function scaledWin(value: number, scale: number): number {
 export function createDevStakeRound(sequence: number): StakeRoundEnvelope {
   const variantIndex = Math.abs(Math.trunc(sequence)) % DEV_WIN_VARIANTS.length;
   const totalWin = DEV_WIN_VARIANTS[variantIndex] ?? DEV_WIN_VARIANTS[0];
-  const scale = totalWin / 8.2;
   const symbolOffset = variantIndex * 2;
 
+  if (totalWin === 0) {
+    return createDevLossRound(sequence, variantIndex, symbolOffset);
+  }
+
+  const scale = totalWin / 8.2;
   const events = FIXED_STAKE_ROUND.events.map((event) => {
     if (!isRecord(event)) return event;
     const next: Record<string, unknown> = { ...event };
