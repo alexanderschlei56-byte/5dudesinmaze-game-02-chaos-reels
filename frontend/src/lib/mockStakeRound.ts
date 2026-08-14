@@ -86,7 +86,7 @@ const SYMBOL_ORDER: readonly SymbolId[] = [
   'lightning', 'comet', 'wild', 'bomb', 'chaos', 'multiplier'
 ];
 
-const DEV_WIN_VARIANTS = [0.9, 2.6, 8.2, 13.4, 27.5] as const;
+const DEV_WIN_VARIANTS = [8.2, 2.6, 13.4, 0.9, 27.5] as const;
 
 function remapBoard(board: Board, offset: number): Board {
   return board.map((row) => row.map((symbol) => {
