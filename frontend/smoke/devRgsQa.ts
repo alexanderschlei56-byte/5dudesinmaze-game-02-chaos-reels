@@ -12,10 +12,13 @@ for (let index = 0; index < expected.length; index += 1) {
   }
 }
 
-const first = createDevStakeRound(0);
-const sixth = createDevStakeRound(5);
-if (JSON.stringify(first.events) !== JSON.stringify(sixth.events)) {
-  throw new Error('DEV round cycle must repeat deterministically after five variants');
+const first = parseStakeRoundToPresentation(createDevStakeRound(0));
+const sixth = parseStakeRoundToPresentation(createDevStakeRound(5));
+if (first.totalWin !== sixth.totalWin || JSON.stringify(first.finalBoard) !== JSON.stringify(sixth.finalBoard)) {
+  throw new Error('DEV round visual/payout cycle must repeat deterministically after five variants');
+}
+if (first.replay?.audit?.nonce === sixth.replay?.audit?.nonce) {
+  throw new Error('DEV audit nonce must continue advancing across repeated visual variants');
 }
 
 const transport = createMockRgsTransport();
