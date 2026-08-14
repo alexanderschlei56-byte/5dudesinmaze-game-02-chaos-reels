@@ -1,0 +1,29 @@
+.board-frame {
+  border: 0;
+  border-radius: 0;
+  padding: 15.2% 14.8% 18.8% 15.2%;
+  overflow: visible;
+  background:
+    url('/assets/chaos-reels/board.webp') center / 100% 100% no-repeat,
+    radial-gradient(circle at 50% 48%, rgba(117, 41, 255, .26), rgba(8, 11, 20, .9) 62%);
+  box-shadow: 0 24px 90px rgba(0, 0, 0, .48), 0 0 48px rgba(175, 44, 255, .14);
+}
+
+.board-frame > :global(.board-stage),
+.board-frame .board-stage {
+  border-radius: 10px;
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .board-frame {
+    width: min(98vw, 66vh);
+    height: min(98vw, 66vh);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .board-frame {
+    width: min(86vh, 74vw);
+    height: min(86vh, 74vw);
+  }
+}
