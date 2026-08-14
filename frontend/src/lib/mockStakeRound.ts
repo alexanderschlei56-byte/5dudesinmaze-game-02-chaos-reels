@@ -1,4 +1,5 @@
 import { RENDERER_DEMO_SEQUENCE } from './mockOutcome';
+import { type Board, type SymbolId } from './outcome';
 import { parseStakeRoundToPresentation, type StakeRoundEnvelope } from './stakeEvents';
 
 const down = RENDERER_DEMO_SEQUENCE.cascades[0];
@@ -79,5 +80,78 @@ export const FIXED_STAKE_ROUND: StakeRoundEnvelope = {
     }
   ]
 };
+
+const SYMBOL_ORDER: readonly SymbolId[] = [
+  'plasma', 'orb', 'crystal', 'core', 'diamond', 'crown',
+  'lightning', 'comet', 'wild', 'bomb', 'chaos', 'multiplier'
+];
+
+const DEV_WIN_VARIANTS = [0.9, 2.6, 8.2, 13.4, 27.5] as const;
+
+function remapBoard(board: Board, offset: number): Board {
+  return board.map((row) => row.map((symbol) => {
+    if (symbol === null) return null;
+    const index = SYMBOL_ORDER.indexOf(symbol);
+    if (index < 0) return symbol;
+    return SYMBOL_ORDER[(index + offset) % SYMBOL_ORDER.length] ?? symbol;
+  }));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function scaledWin(value: number, scale: number): number {
+  return Math.round(value * scale * 100) / 100;
+}
+
+/**
+ * Deterministic DEV-only round stream used when the game is opened without
+ * Stake launch parameters. This intentionally varies local QA spins while
+ * keeping every selected round reproducible by its sequence number.
+ * Production/Stake outcomes never use this helper.
+ */
+export function createDevStakeRound(sequence: number): StakeRoundEnvelope {
+  const variantIndex = Math.abs(Math.trunc(sequence)) % DEV_WIN_VARIANTS.length;
+  const totalWin = DEV_WIN_VARIANTS[variantIndex] ?? DEV_WIN_VARIANTS[0];
+  const scale = totalWin / 8.2;
+  const symbolOffset = variantIndex * 2;
+
+  const events = FIXED_STAKE_ROUND.events.map((event) => {
+    if (!isRecord(event)) return event;
+    const next: Record<string, unknown> = { ...event };
+
+    for (const key of ['initialBoard', 'boardBefore', 'boardAfterRemoval', 'boardAfterRefill', 'finalBoard'] as const) {
+      const value = next[key];
+      if (Array.isArray(value)) next[key] = remapBoard(value as Board, symbolOffset);
+    }
+
+    if (event.type === 'spin_start' && isRecord(event.audit)) {
+      next.audit = {
+        ...event.audit,
+        clientSeed: `development-only-client-seed-${variantIndex + 1}`,
+        nonce: sequence + 1
+      };
+    }
+
+    if ((event.type === 'cascade' || event.type === 'feature_end') && typeof event.winAfter === 'number') {
+      next.winAfter = scaledWin(event.winAfter, scale);
+    }
+
+    if (event.type === 'final') {
+      next.totalWin = totalWin;
+    }
+
+    return next;
+  });
+
+  return {
+    roundId: `dev-round-${String(sequence + 1).padStart(4, '0')}`,
+    simulationId: 401_000 + sequence,
+    mode: 'BASE',
+    payoutMultiplier: Math.round(totalWin * 100),
+    events
+  };
+}
 
 export const PARSED_STAKE_ROUND_PRESENTATION = parseStakeRoundToPresentation(FIXED_STAKE_ROUND);
