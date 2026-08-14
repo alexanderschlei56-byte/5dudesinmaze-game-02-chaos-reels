@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { Application, Container, Graphics } from 'pixi.js';
+  import { Application, Container, Graphics, Sprite, type Texture } from 'pixi.js';
   import { onMount } from 'svelte';
   import { AnimationController } from './animation/AnimationController';
   import { planCascadeMotion } from './animation/boardMotion';
   import { getChainVfxProfile } from './animation/chainVfx';
   import { easeOutBack, easeOutCubic, lerp } from './animation/easing';
   import type { AnimationStepContext } from './animation/types';
+  import { loadSymbolTextures } from './symbolArt';
   import {
     assertBoard,
     cloneBoard,
@@ -40,6 +41,7 @@
   let viewportHeight = 1;
   let currentBoard: Board | null = null;
   let symbolNodes = new Map<string, Container>();
+  let symbolTextures: ReadonlyMap<SymbolId, Texture> | null = null;
   let playbackGeneration = 0;
   let playing = false;
   let disposed = false;
@@ -63,13 +65,9 @@
     symbolNodes = new Map();
   }
 
-  function createSymbolNode(symbol: SymbolId, row: number, col: number, metrics = layout()): Container {
+  function addFallbackSymbol(node: Container, symbol: SymbolId, metrics: Layout): void {
     const style = SYMBOL_STYLE[symbol];
     const radius = metrics.cell * 0.31;
-    const node = new Container();
-    const center = cellCenter(row, col, metrics);
-    node.x = center.x; node.y = center.y;
-    const glow = new Graphics(); glow.circle(0, 0, radius * 1.18).fill({ color: style.color, alpha: 0.12 });
     const body = new Graphics();
     body.roundPoly(0, 0, radius, style.sides, Math.max(1, radius * 0.12), style.rotation ?? 0)
       .fill({ color: style.color, alpha: symbol === 'wild' ? 0.94 : 0.84 })
@@ -80,7 +78,34 @@
     else if (symbol === 'chaos') { mark.circle(0, 0, radius * 0.5).stroke({ color: 0xffffff, width: Math.max(1, metrics.cell * 0.025), alpha: 0.7 }); mark.circle(0, 0, radius * 0.18).fill({ color: 0x10051d, alpha: 0.8 }); }
     else if (symbol === 'multiplier') { const bar = Math.max(2, metrics.cell * 0.045); mark.roundRect(-radius * 0.48, -bar / 2, radius * 0.96, bar, bar / 2).fill({ color: 0x0b2212, alpha: 0.82 }); mark.roundRect(-bar / 2, -radius * 0.48, bar, radius * 0.96, bar / 2).fill({ color: 0x0b2212, alpha: 0.82 }); }
     else mark.circle(0, 0, radius * 0.2).fill({ color: 0x0b1020, alpha: 0.45 });
-    node.addChild(glow, body, mark); return node;
+    node.addChild(body, mark);
+  }
+
+  function createSymbolNode(symbol: SymbolId, row: number, col: number, metrics = layout()): Container {
+    const style = SYMBOL_STYLE[symbol];
+    const radius = metrics.cell * 0.34;
+    const node = new Container();
+    const center = cellCenter(row, col, metrics);
+    node.x = center.x;
+    node.y = center.y;
+
+    const glow = new Graphics();
+    glow.circle(0, 0, radius * 1.16).fill({ color: style.color, alpha: 0.12 });
+    node.addChild(glow);
+
+    const texture = symbolTextures?.get(symbol);
+    if (texture) {
+      const sprite = new Sprite(texture);
+      sprite.anchor.set(0.5);
+      const artSize = metrics.cell * 0.88;
+      sprite.width = artSize;
+      sprite.height = artSize;
+      node.addChild(sprite);
+    } else {
+      addFallbackSymbol(node, symbol, metrics);
+    }
+
+    return node;
   }
 
   function renderBoard(board: Board) {
@@ -89,7 +114,7 @@
     const metrics = layout(); const grid = new Container(); const symbols = new Container();
     for (let row = 0; row < BOARD_SIZE; row += 1) for (let col = 0; col < BOARD_SIZE; col += 1) {
       const x = metrics.offsetX + col * (metrics.cell + metrics.gap); const y = metrics.offsetY + row * (metrics.cell + metrics.gap);
-      const tile = new Graphics(); tile.roundRect(x, y, metrics.cell, metrics.cell, Math.max(5, metrics.cell * 0.12)).fill({ color: 0x111727, alpha: 0.95 }).stroke({ color: 0x2b3658, width: Math.max(1, metrics.cell * 0.018), alpha: 0.72 }); grid.addChild(tile);
+      const tile = new Graphics(); tile.roundRect(x, y, metrics.cell, metrics.cell, Math.max(5, metrics.cell * 0.12)).fill({ color: 0x111727, alpha: 0.84 }).stroke({ color: 0xa541ff, width: Math.max(1, metrics.cell * 0.014), alpha: 0.34 }); grid.addChild(tile);
       const symbol = board[row]?.[col]; if (!symbol) continue; const node = createSymbolNode(symbol, row, col, metrics); symbols.addChild(node); symbolNodes.set(positionKey({ row, col }), node);
     }
     app.stage.addChild(grid, symbols); app.render();
@@ -115,7 +140,7 @@
       node.x = target.x; node.y = startY; moves.push({ node, row, fromX: target.x, fromY: startY, toX: target.x, toY: target.y });
     }
     app?.render();
-    await tween(duration, generation, (progress) => { for (const move of moves) { const delay = move.row * 0.035; const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay))); move.node.y = lerp(move.fromY, move.toY, easeOutBack(local)); } });
+    await tween(duration, generation, (progress) => { for (const move of moves) { const delay = move.row * 0.045; const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay))); move.node.y = lerp(move.fromY, move.toY, easeOutBack(local)); } });
     if (generation === playbackGeneration) renderBoard(board);
   }
 
@@ -141,9 +166,9 @@
   async function animateRefillPhase(cascade: PlaybackCascade, generation: number, duration: number) {
     const plan = planCascadeMotion(cascade.boardAfterRemoval, cascade.boardAfterRefill, cascade.gravity); renderBoard(plan.boardAfterGravity); const metrics = layout(); const moves: Array<MoveSpec & { order: number }> = [];
     const orderedSpawns = [...plan.spawnPositions].sort((a, b) => cascade.gravity === 'down' ? a.row - b.row || a.col - b.col : b.row - a.row || a.col - b.col);
-    orderedSpawns.forEach((position, index) => { const symbol = cascade.boardAfterRefill[position.row]?.[position.col]; if (!symbol) return; const node = createSymbolNode(symbol, position.row, position.col, metrics); const target = cellCenter(position.row, position.col, metrics); const startY = cascade.gravity === 'down' ? metrics.offsetY - metrics.cell * (1.25 + index / BOARD_SIZE) : metrics.offsetY + metrics.gridSize + metrics.cell * (1.25 + index / BOARD_SIZE); node.x = target.x; node.y = startY; app?.stage.addChild(node); moves.push({ node, order: index, fromX: target.x, fromY: startY, toX: target.x, toY: target.y }); });
+    orderedSpawns.forEach((position, index) => { const symbol = cascade.boardAfterRefill[position.row]?.[position.col]; if (!symbol) return; const node = createSymbolNode(symbol, position.row, position.col, metrics); const target = cellCenter(position.row, position.col, metrics); const startY = cascade.gravity === 'down' ? metrics.offsetY - metrics.cell * (1.35 + index / BOARD_SIZE) : metrics.offsetY + metrics.gridSize + metrics.cell * (1.35 + index / BOARD_SIZE); node.x = target.x; node.y = startY; app?.stage.addChild(node); moves.push({ node, order: index, fromX: target.x, fromY: startY, toX: target.x, toY: target.y }); });
     app?.render();
-    await tween(duration, generation, (progress) => { for (const move of moves) { const delay = Math.min(0.28, move.order * 0.012); const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay))); move.node.y = lerp(move.fromY, move.toY, easeOutBack(local)); } });
+    await tween(duration, generation, (progress) => { for (const move of moves) { const delay = Math.min(0.32, move.order * 0.014); const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay))); move.node.y = lerp(move.fromY, move.toY, easeOutBack(local)); } });
     if (generation === playbackGeneration) renderBoard(cascade.boardAfterRefill);
   }
 
@@ -193,14 +218,22 @@
   onMount(() => {
     let cancelled = false;
     const boot = async () => {
-      assertBoard(initialBoard, 'initialBoard'); const instance = new Application(); await instance.init({ backgroundAlpha: 0, antialias: true, autoDensity: true, autoStart: false, resolution: Math.min(window.devicePixelRatio || 1, 2) });
+      assertBoard(initialBoard, 'initialBoard');
+      const instance = new Application();
+      await instance.init({ backgroundAlpha: 0, antialias: true, autoDensity: true, autoStart: false, resolution: Math.min(window.devicePixelRatio || 1, 2) });
+      try {
+        symbolTextures = await loadSymbolTextures();
+      } catch (error) {
+        symbolTextures = null;
+        console.warn('CHAOS REELS production symbol atlas could not be loaded; using fallback symbols', error);
+      }
       if (cancelled) { instance.destroy({ removeView: true }, { children: true }); return; }
       app = instance; currentBoard = cloneBoard(initialBoard); host.appendChild(instance.canvas); instance.canvas.setAttribute('aria-label', 'CHAOS REELS 7 by 7 outcome playback board'); instance.canvas.setAttribute('role', 'img');
       const resize = () => { if (!app) return; const rect = host.getBoundingClientRect(); viewportWidth = Math.max(1, Math.floor(rect.width)); viewportHeight = Math.max(1, Math.floor(rect.height)); app.renderer.resize(viewportWidth, viewportHeight); if (!playing && currentBoard) renderBoard(currentBoard); };
       resizeObserver = new ResizeObserver(resize); resizeObserver.observe(host); resize();
     };
     void boot();
-    return () => { cancelled = true; disposed = true; playbackGeneration += 1; resizeObserver?.disconnect(); resizeObserver = null; app?.destroy({ removeView: true }, { children: true }); app = null; };
+    return () => { cancelled = true; disposed = true; playbackGeneration += 1; resizeObserver?.disconnect(); resizeObserver = null; app?.destroy({ removeView: true }, { children: true }); app = null; symbolTextures = null; };
   });
 </script>
 
