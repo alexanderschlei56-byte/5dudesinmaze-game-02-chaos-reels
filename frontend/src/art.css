@@ -9,7 +9,6 @@
   box-shadow: 0 24px 90px rgba(0, 0, 0, .48), 0 0 48px rgba(175, 44, 255, .14);
 }
 
-.board-frame > :global(.board-stage),
 .board-frame .board-stage {
   border-radius: 10px;
 }
