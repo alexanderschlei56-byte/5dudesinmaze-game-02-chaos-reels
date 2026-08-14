@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "smoke:stake": "vite build --config vite.smoke.config.ts && node dist-smoke/integration.mjs && vite build --config vite.feature-smoke.config.ts && node dist-feature-smoke/feature-vfx.mjs",
+    "smoke:stake": "vite build --config vite.smoke.config.ts && node dist-smoke/integration.mjs && vite build --config vite.feature-smoke.config.ts && node dist-feature-smoke/feature-vfx.mjs && vite build --config vite.audio-smoke.config.ts && node dist-audio-smoke/audio.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
