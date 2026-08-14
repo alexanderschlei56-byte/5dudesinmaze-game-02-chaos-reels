@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-async function waitUntilReady(page: Parameters<typeof test>[0]['page']) {
+async function waitUntilReady(page: Page) {
   const spin = page.locator('.spin-button');
   await expect(spin).toBeVisible();
   await expect(spin).toBeEnabled({ timeout: 15_000 });
