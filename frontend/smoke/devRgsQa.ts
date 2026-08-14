@@ -2,13 +2,16 @@ import { createDevStakeRound } from '../src/lib/mockStakeRound';
 import { createMockRgsTransport } from '../src/lib/mockRgs';
 import { parseStakeRoundToPresentation } from '../src/lib/stakeEvents';
 
-const expected = [8.2, 2.6, 13.4, 0.9, 27.5];
+const expected = [8.2, 0, 2.6, 13.4, 27.5];
 
 for (let index = 0; index < expected.length; index += 1) {
   const round = createDevStakeRound(index);
   const parsed = parseStakeRoundToPresentation(round);
   if (parsed.totalWin !== expected[index]) {
     throw new Error(`DEV round ${index} expected ${expected[index]}x but got ${parsed.totalWin}x`);
+  }
+  if (expected[index] === 0 && parsed.base.sequence.cascades.length !== 0) {
+    throw new Error('DEV zero-win round must not fake a paid cascade');
   }
 }
 
