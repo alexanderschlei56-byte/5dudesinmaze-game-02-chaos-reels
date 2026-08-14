@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import './integration.css';
   import BoardStage from './lib/BoardStage.svelte';
+  import FeatureVfxOverlay from './lib/FeatureVfxOverlay.svelte';
   import { FULL_CHAOS_PRESENTATION } from './lib/mockPresentation';
   import { createMockRgsTransport } from './lib/mockRgs';
   import type { Board, PlaybackOptions, PlaybackSequence } from './lib/outcome';
@@ -37,6 +38,7 @@
     chain: 0,
     chaosEnergy: 0,
     featureLabel: null,
+    featureVfx: null,
     error: null
   };
 
@@ -303,6 +305,7 @@
   </section>
 
   <section class="playfield" aria-label="Game area">
+    <FeatureVfxOverlay profile={presentation.featureVfx ?? null} />
     <div class:error={Boolean(presentation.error || runtimeError)} class="state-badge" aria-live="polite">
       <span>{runtimeError ? 'RGS / PLAYBACK ERROR' : presentation.featureLabel ?? (networkBusy ? 'RGS' : 'READY')}</span>
       <strong>{runtimeError ? 'CHECK INFO' : networkBusy && presentation.state === 'idle' ? 'REQUEST' : presentation.state.replaceAll('_', ' ').toUpperCase()}</strong>
