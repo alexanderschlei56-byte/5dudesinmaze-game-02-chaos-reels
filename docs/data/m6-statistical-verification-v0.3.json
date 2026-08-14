@@ -1,0 +1,76 @@
+{
+  "issue": "5DU-56",
+  "engineVersion": "0.3.0",
+  "source": {
+    "report": "docs/math-validation-v0.3-100m.md",
+    "summary": "docs/data/v0.3-100m-v2-summary.json",
+    "paidSpins": 100000000,
+    "seedSet": "chaos-reels-100m-v2-0..99"
+  },
+  "mathUnchangedSinceFinalGate": true,
+  "measured": {
+    "rtp": 0.9601096997128907,
+    "targetRtp": 0.96,
+    "rtp95CiLow": 0.9589172573061695,
+    "rtp95CiHigh": 0.9613021421196111,
+    "hitRate": 0.22659276,
+    "lossRate": 0.77340724,
+    "averageCascadesPerSpin": 0.25851012,
+    "averageWinOnWinningSpin": 4.237159650259305,
+    "chaosThresholdRate": 0.00952324,
+    "chaosRunRate": 0.00406859,
+    "chaosCoreRate": 0.00125613,
+    "baseRtp": 0.7840800889144206,
+    "chaosEventRtp": 0.07712440981840006,
+    "chaosRunRtp": 0.07792021552424953,
+    "chaosCoreRtp": 0.02098502660835762,
+    "winBandRates": {
+      "atLeast10x": 0.01198713,
+      "atLeast25x": 0.003088,
+      "atLeast50x": 0.0013568,
+      "atLeast100x": 0.00046142,
+      "atLeast250x": 0.00005948,
+      "atLeast500x": 0.00001042,
+      "atLeast1000x": 0.00000207,
+      "atLeast5000x": 0.00000004,
+      "atLeast10000x": 0.00000001
+    },
+    "maxWinCapHits": 1,
+    "maxWinCapHitRate": 0.00000001,
+    "maxObservedWin": 10000
+  },
+  "expectedCountsPer100m": {
+    "winningSpins": 22659276,
+    "losingSpins": 77340724,
+    "chaosThreshold": 952324,
+    "chaosRun": 406859,
+    "chaosCore": 125613,
+    "atLeast10x": 1198713,
+    "atLeast25x": 308800,
+    "atLeast50x": 135680,
+    "atLeast100x": 46142,
+    "atLeast250x": 5948,
+    "atLeast500x": 1042,
+    "atLeast1000x": 207,
+    "atLeast5000x": 4,
+    "atLeast10000x": 1
+  },
+  "streakRiskApproximation": {
+    "model": "Bernoulli independence approximation using measured hitRate; diagnostic only, not observed streak telemetry",
+    "lossStreaks": [
+      { "lengthAtLeast": 50, "expectedOccurrences": 59.6564893422, "probabilityAtLeastOne": 1.0 },
+      { "lengthAtLeast": 60, "expectedOccurrences": 4.5681465192, "probabilityAtLeastOne": 0.9896228242 },
+      { "lengthAtLeast": 66, "expectedOccurrences": 0.9776635520, "probabilityAtLeastOne": 0.6238109811 },
+      { "lengthAtLeast": 70, "expectedOccurrences": 0.3498020560, "probabilityAtLeastOne": 0.2951724077 },
+      { "lengthAtLeast": 80, "expectedOccurrences": 0.0267858042, "probabilityAtLeastOne": 0.0264302463 }
+    ],
+    "winStreaks": [
+      { "lengthAtLeast": 8, "expectedOccurrences": 537.4975240554, "probabilityAtLeastOne": 1.0 },
+      { "lengthAtLeast": 10, "expectedOccurrences": 27.5974227748, "probabilityAtLeastOne": 0.999999999999 },
+      { "lengthAtLeast": 12, "expectedOccurrences": 1.4169697714, "probabilityAtLeastOne": 0.7575524235 },
+      { "lengthAtLeast": 14, "expectedOccurrences": 0.0727532911, "probabilityAtLeastOne": 0.0701698009 },
+      { "lengthAtLeast": 16, "expectedOccurrences": 0.0037354653, "probabilityAtLeastOne": 0.0037284971 }
+    ]
+  },
+  "decision": "PASS — v0.3 remains inside M6 statistical targets; no math recalibration required"
+}
