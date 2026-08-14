@@ -1,0 +1,64 @@
+name: M6 Edge Case QA
+
+on:
+  pull_request:
+    paths:
+      - "qa/**"
+      - "frontend/smoke/replayQa.ts"
+      - "frontend/vite.replay-qa.config.ts"
+      - "frontend/package.json"
+      - ".github/workflows/m6-edge-case-qa.yml"
+  workflow_dispatch:
+
+jobs:
+  feature-edge-cases:
+    name: feature-edge-cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install math dependencies
+        working-directory: math
+        run: npm install
+
+      - name: Build TypeScript math engine
+        working-directory: math
+        run: npm run build
+
+      - name: Run existing deterministic replay and cap invariants
+        run: node simulations/edge-cases.mjs
+
+      - name: Run M6 feature edge cases
+        run: node qa/feature-edge-cases.mjs
+
+  frontend-replay:
+    name: frontend-replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install
+
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: npm run check
+
+      - name: Run deterministic frontend/replay smoke suite
+        working-directory: frontend
+        run: npm run smoke:stake
