@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "smoke:stake": "vite build --config vite.smoke.config.ts && node dist-smoke/integration.mjs && vite build --config vite.feature-smoke.config.ts && node dist-feature-smoke/feature-vfx.mjs && vite build --config vite.audio-smoke.config.ts && node dist-audio-smoke/audio.mjs && vite build --config vite.replay-qa.config.ts && node dist-replay-qa/replay-qa.mjs",
+    "smoke:stake": "vite build --config vite.smoke.config.ts && node dist-smoke/integration.mjs && vite build --config vite.feature-smoke.config.ts && node dist-feature-smoke/feature-vfx.mjs && vite build --config vite.audio-smoke.config.ts && node dist-audio-smoke/audio.mjs && vite build --config vite.replay-qa.config.ts && node dist-replay-qa/replay-qa.mjs && vite build --config vite.dev-rgs-qa.config.ts && node dist-dev-rgs-qa/dev-rgs-qa.mjs",
     "test:e2e": "playwright test",
     "preview": "vite preview"
   },
