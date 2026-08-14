@@ -1,0 +1,160 @@
+import { expect, test } from '@playwright/test';
+
+async function waitUntilReady(page: Parameters<typeof test>[0]['page']) {
+  const spin = page.locator('.spin-button');
+  await expect(spin).toBeVisible();
+  await expect(spin).toBeEnabled({ timeout: 15_000 });
+  await expect(page.locator('.state-badge')).not.toContainText('ERROR');
+  return spin;
+}
+
+test('production shell stays readable and usable across browser/device projects', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+
+  await page.goto('/');
+  const spin = await waitUntilReady(page);
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+
+  const shellBox = await page.locator('.game-shell').boundingBox();
+  const boardBox = await page.locator('.board-frame').boundingBox();
+  const spinBox = await spin.boundingBox();
+  expect(shellBox).not.toBeNull();
+  expect(boardBox).not.toBeNull();
+  expect(spinBox).not.toBeNull();
+
+  if (!viewport || !shellBox || !boardBox || !spinBox) throw new Error('Missing layout geometry');
+
+  expect(shellBox.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(shellBox.height).toBeLessThanOrEqual(viewport.height + 1);
+  expect(Math.abs(boardBox.width - boardBox.height)).toBeLessThanOrEqual(3);
+  expect(Math.min(boardBox.width, boardBox.height)).toBeGreaterThanOrEqual(220);
+  expect(boardBox.width / Math.min(viewport.width, viewport.height)).toBeGreaterThanOrEqual(0.55);
+  expect(spinBox.width).toBeGreaterThanOrEqual(54);
+  expect(spinBox.height).toBeGreaterThanOrEqual(54);
+
+  const overflow = await page.evaluate(() => ({
+    horizontal: document.documentElement.scrollWidth - window.innerWidth,
+    vertical: document.documentElement.scrollHeight - window.innerHeight,
+    canvasCount: document.querySelectorAll('canvas').length,
+    elementCount: document.querySelectorAll('*').length
+  }));
+  expect(overflow.horizontal).toBeLessThanOrEqual(1);
+  expect(overflow.vertical).toBeLessThanOrEqual(1);
+  expect(overflow.canvasCount).toBe(1);
+  expect(overflow.elementCount).toBeLessThan(600);
+
+  await page.getByRole('button', { name: 'INFO' }).click();
+  const info = page.getByRole('complementary', { name: 'Game information' });
+  await expect(info).toBeVisible();
+  await expect(info).toContainText('7×7');
+  await expect(info).toContainText('10,000×');
+  await expect(info).toContainText('at least 5 identical symbols');
+
+  await info.getByRole('button', { name: 'PAYS' }).click();
+  await expect(info.locator('.paytable')).toBeVisible();
+  await expect(info.locator('.paytable')).toContainText('Comet');
+
+  await info.getByRole('button', { name: 'SETTINGS' }).click();
+  await expect(info.locator('.settings-actions')).toBeVisible();
+
+  await page.getByRole('button', { name: 'INFO' }).click();
+  await expect(info).toBeHidden();
+
+  await spin.click();
+  await expect(spin).toBeDisabled();
+  await expect(spin).toBeEnabled({ timeout: 20_000 });
+  await expect(page.locator('.state-badge')).not.toContainText('ERROR');
+  await expect(page.locator('.stat.win')).toContainText('WIN');
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});
+
+test('chromium production performance stays inside QA budgets', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chromium', 'Performance budget is measured once on Chromium CI');
+
+  await page.goto('/');
+  const spin = await waitUntilReady(page);
+
+  const initial = await page.evaluate(() => {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+    const memory = performance as Performance & { memory?: { usedJSHeapSize: number } };
+    return {
+      domContentLoadedMs: nav ? nav.domContentLoadedEventEnd - nav.startTime : null,
+      loadMs: nav ? nav.loadEventEnd - nav.startTime : null,
+      encodedResourceBytes: resources.reduce((sum, entry) => sum + entry.encodedBodySize, 0),
+      usedHeapBytes: memory.memory?.usedJSHeapSize ?? null
+    };
+  });
+
+  if (initial.domContentLoadedMs !== null) expect(initial.domContentLoadedMs).toBeLessThan(3_000);
+  if (initial.loadMs !== null && initial.loadMs > 0) expect(initial.loadMs).toBeLessThan(4_000);
+  expect(initial.encodedResourceBytes).toBeLessThan(5 * 1024 * 1024);
+
+  await spin.click();
+  await expect(spin).toBeDisabled();
+  const frameMetrics = await page.evaluate(async () => {
+    const deltas: number[] = [];
+    const startedAt = performance.now();
+    let last = startedAt;
+    await new Promise<void>((resolve) => {
+      const frame = (now: number) => {
+        deltas.push(now - last);
+        last = now;
+        if (now - startedAt >= 1_200) resolve();
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    const elapsed = Math.max(1, last - startedAt);
+    const sorted = [...deltas].sort((a, b) => a - b);
+    const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? elapsed;
+    return {
+      averageFps: deltas.length / (elapsed / 1000),
+      p95FrameMs: p95,
+      samples: deltas.length
+    };
+  });
+  await expect(spin).toBeEnabled({ timeout: 20_000 });
+
+  expect(frameMetrics.samples).toBeGreaterThan(20);
+  expect(frameMetrics.averageFps).toBeGreaterThanOrEqual(30);
+  expect(frameMetrics.p95FrameMs).toBeLessThanOrEqual(60);
+
+  const fast = page.getByRole('button', { name: 'FAST' });
+  if (await fast.isEnabled()) await fast.click();
+  for (let index = 0; index < 2; index += 1) {
+    await spin.click();
+    await expect(spin).toBeDisabled();
+    await expect(spin).toBeEnabled({ timeout: 15_000 });
+  }
+
+  const final = await page.evaluate(() => {
+    const memory = performance as Performance & { memory?: { usedJSHeapSize: number } };
+    return {
+      usedHeapBytes: memory.memory?.usedJSHeapSize ?? null,
+      elementCount: document.querySelectorAll('*').length,
+      canvasCount: document.querySelectorAll('canvas').length
+    };
+  });
+  expect(final.elementCount).toBeLessThan(600);
+  expect(final.canvasCount).toBe(1);
+  if (initial.usedHeapBytes !== null && final.usedHeapBytes !== null) {
+    expect(final.usedHeapBytes - initial.usedHeapBytes).toBeLessThan(64 * 1024 * 1024);
+    expect(final.usedHeapBytes).toBeLessThan(256 * 1024 * 1024);
+  }
+
+  const metrics = { project: testInfo.project.name, initial, frameMetrics, final };
+  console.log(`QA_METRICS ${JSON.stringify(metrics)}`);
+  await testInfo.attach('performance-metrics.json', {
+    body: Buffer.from(JSON.stringify(metrics, null, 2)),
+    contentType: 'application/json'
+  });
+});
