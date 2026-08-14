@@ -1,4 +1,10 @@
 import { formatChainLabel } from './animation/chainVfx';
+import {
+  resolveChaosCoreVfx,
+  resolveChaosEventVfx,
+  resolveChaosRunVfx,
+  type FeatureVfxProfile
+} from './animation/featureVfx';
 import { formatCascadeFeedback } from './animation/multiplierVfx';
 import { formatWinPresentation, getWinPresentationProfile } from './animation/winPresentation';
 import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
@@ -20,6 +26,7 @@ export type PresentationSnapshot = {
   chain: number;
   chaosEnergy: number;
   featureLabel: string | null;
+  featureVfx?: FeatureVfxProfile | null;
   error: string | null;
 };
 
@@ -49,12 +56,17 @@ const EMPTY_SNAPSHOT: PresentationSnapshot = {
   chain: 0,
   chaosEnergy: 0,
   featureLabel: null,
+  featureVfx: null,
   error: null
 };
 
 function delay(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function normalizeChaosEventId(id: string): string {
+  return id.trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
 }
 
 export class SpinPresentationMachine {
@@ -136,10 +148,14 @@ export class SpinPresentationMachine {
     feature: NonNullable<SpinPresentationOutcome['chaosEvent']>,
     motionScale: number
   ): Promise<void> {
+    const featureVfx = state === 'chaos_core'
+      ? resolveChaosCoreVfx()
+      : resolveChaosEventVfx(normalizeChaosEventId(feature.id));
+
     this.transition(state);
-    this.patch({ featureLabel: feature.label });
+    this.patch({ featureLabel: feature.label, featureVfx });
     await this.board.playSequence(feature.sequence, { motionScale });
-    this.patch({ win: feature.winAfter, chaosEnergy: feature.chaosEnergyAfter });
+    this.patch({ win: feature.winAfter, chaosEnergy: feature.chaosEnergyAfter, featureVfx: null });
   }
 
   async play(outcome: SpinPresentationOutcome, options: PlayOptions = {}): Promise<void> {
@@ -163,7 +179,7 @@ export class SpinPresentationMachine {
       const hasFeature = Boolean(outcome.chaosEvent || outcome.chaosCore || outcome.chaosRun);
       if (hasFeature) {
         this.transition('chaos_ready');
-        this.patch({ featureLabel: 'CHAOS READY', chain: 0 });
+        this.patch({ featureLabel: 'CHAOS READY', chain: 0, featureVfx: null });
         await delay(180 * motionScale);
       }
 
@@ -178,11 +194,13 @@ export class SpinPresentationMachine {
       if (outcome.chaosRun) {
         this.transition('chaos_run');
         for (const round of outcome.chaosRun.rounds) {
+          const featureVfx = resolveChaosRunVfx(round.level, round.livesAfter);
           this.patch({
-            featureLabel: `CHAOS RUN · R${round.round} · L${round.level} · ${round.livesAfter} LIFE${round.livesAfter === 1 ? '' : 'S'}`
+            featureLabel: `CHAOS RUN · R${round.round} · L${round.level} · ${round.livesAfter} LIFE${round.livesAfter === 1 ? '' : 'S'}`,
+            featureVfx
           });
           await this.board.playSequence(round.sequence, { motionScale });
-          this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter });
+          this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter, featureVfx: null });
           await delay(80 * motionScale);
         }
       }
@@ -194,11 +212,12 @@ export class SpinPresentationMachine {
         win: outcome.totalWin,
         chaosEnergy: outcome.finalChaosEnergy,
         chain: 0,
-        featureLabel: formatWinPresentation(outcome.totalWin)
+        featureLabel: formatWinPresentation(outcome.totalWin),
+        featureVfx: null
       });
       await delay(winPresentation.holdMs * motionScale);
       this.transition('idle');
-      this.patch({ busy: false, featureLabel: null });
+      this.patch({ busy: false, featureLabel: null, featureVfx: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.board.showBoard(outcome.finalBoard);
@@ -209,10 +228,11 @@ export class SpinPresentationMachine {
         chaosEnergy: outcome.finalChaosEnergy,
         chain: 0,
         featureLabel: 'PLAYBACK ERROR',
+        featureVfx: null,
         error: message
       });
       this.forceState('idle');
-      this.patch({ busy: false });
+      this.patch({ busy: false, featureVfx: null });
       throw error;
     }
   }
