@@ -1,5 +1,6 @@
-import { FIXED_STAKE_ROUND } from './mockStakeRound';
+import { createDevStakeRound } from './mockStakeRound';
 import type { RgsTransport } from './rgs';
+import type { StakeRoundEnvelope } from './stakeEvents';
 
 const API_SCALE = 1_000_000;
 
@@ -12,18 +13,20 @@ export function createMockRgsTransport(options: MockRgsOptions = {}): RgsTranspo
   let active = Boolean(options.resumeActiveRound);
   let currentAmount = API_SCALE;
   let eventMarker = '';
+  let playSequence = 0;
+  let currentRound: StakeRoundEnvelope = createDevStakeRound(playSequence);
 
   const round = () => ({
-    betID: 51001,
+    betID: 51_001 + playSequence,
     amount: currentAmount,
-    payoutMultiplier: FIXED_STAKE_ROUND.payoutMultiplier,
+    payoutMultiplier: currentRound.payoutMultiplier,
     active,
-    mode: FIXED_STAKE_ROUND.mode,
+    mode: currentRound.mode,
     event: eventMarker || undefined,
     state: {
-      id: FIXED_STAKE_ROUND.simulationId,
-      events: FIXED_STAKE_ROUND.events,
-      payoutMultiplier: FIXED_STAKE_ROUND.payoutMultiplier
+      id: currentRound.simulationId,
+      events: currentRound.events,
+      payoutMultiplier: currentRound.payoutMultiplier
     }
   });
 
@@ -71,6 +74,8 @@ export function createMockRgsTransport(options: MockRgsOptions = {}): RgsTranspo
         return json({ code: 'ERR_VAL', message: 'Invalid mock amount' }, 400);
       }
       if (amount > balance) return json({ code: 'ERR_IPB', message: 'Insufficient balance' }, 400);
+
+      currentRound = createDevStakeRound(playSequence);
       currentAmount = amount;
       balance -= amount;
       active = true;
@@ -80,9 +85,10 @@ export function createMockRgsTransport(options: MockRgsOptions = {}): RgsTranspo
 
     if (url.pathname.endsWith('/wallet/end-round')) {
       if (!active) return json({ code: 'ERR_VAL', message: 'No active round' }, 400);
-      const winMultiple = FIXED_STAKE_ROUND.payoutMultiplier / 100;
+      const winMultiple = currentRound.payoutMultiplier / 100;
       balance += Math.round(currentAmount * winMultiple);
       active = false;
+      playSequence += 1;
       return json({ balance: { amount: balance, currency: 'EUR' } });
     }
 
