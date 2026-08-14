@@ -3,6 +3,7 @@ export const CHAOS_EVENT_VFX_IDS = ['nuke', 'mutation', 'gravity_flip', 'chaos_s
 export type ChaosEventVfxId = (typeof CHAOS_EVENT_VFX_IDS)[number];
 export type FeatureVfxKind = ChaosEventVfxId | 'chaos_core' | 'chaos_run';
 export type FeatureVfxMotion = 'radial' | 'morph' | 'vertical' | 'swap' | 'rings' | 'electric' | 'vortex' | 'level';
+export type FeatureVfxDirection = 'up' | 'down';
 
 export type FeatureVfxProfile = {
   kind: FeatureVfxKind;
@@ -13,6 +14,10 @@ export type FeatureVfxProfile = {
   intensity: number;
   pulseScale: number;
   durationMs: number;
+  focusX?: number;
+  focusY?: number;
+  direction?: FeatureVfxDirection;
+  affectedCells?: number;
 };
 
 const CHAOS_EVENT_PROFILES: Record<ChaosEventVfxId, FeatureVfxProfile> = {

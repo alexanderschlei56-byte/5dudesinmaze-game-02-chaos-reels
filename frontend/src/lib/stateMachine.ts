@@ -5,6 +5,7 @@ import {
   resolveChaosRunVfx,
   type FeatureVfxProfile
 } from './animation/featureVfx';
+import { withFeatureSpatialProfile } from './animation/featureSpatial';
 import { formatCascadeFeedback } from './animation/multiplierVfx';
 import { formatWinPresentation, getWinPresentationProfile } from './animation/winPresentation';
 import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
@@ -148,9 +149,10 @@ export class SpinPresentationMachine {
     feature: NonNullable<SpinPresentationOutcome['chaosEvent']>,
     motionScale: number
   ): Promise<void> {
-    const featureVfx = state === 'chaos_core'
+    const baseVfx = state === 'chaos_core'
       ? resolveChaosCoreVfx()
       : resolveChaosEventVfx(normalizeChaosEventId(feature.id));
+    const featureVfx = withFeatureSpatialProfile(baseVfx, feature.sequence);
 
     this.transition(state);
     this.patch({ featureLabel: feature.label, featureVfx });
@@ -194,7 +196,10 @@ export class SpinPresentationMachine {
       if (outcome.chaosRun) {
         this.transition('chaos_run');
         for (const round of outcome.chaosRun.rounds) {
-          const featureVfx = resolveChaosRunVfx(round.level, round.livesAfter);
+          const featureVfx = withFeatureSpatialProfile(
+            resolveChaosRunVfx(round.level, round.livesAfter),
+            round.sequence
+          );
           this.patch({
             featureLabel: `CHAOS RUN · R${round.round} · L${round.level} · ${round.livesAfter} LIFE${round.livesAfter === 1 ? '' : 'S'}`,
             featureVfx
