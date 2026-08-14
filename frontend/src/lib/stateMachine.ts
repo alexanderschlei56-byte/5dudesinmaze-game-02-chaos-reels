@@ -8,6 +8,15 @@ import {
 import { withFeatureSpatialProfile } from './animation/featureSpatial';
 import { formatCascadeFeedback } from './animation/multiplierVfx';
 import { formatWinPresentation, getWinPresentationProfile } from './animation/winPresentation';
+import {
+  cueForFeature,
+  cueForWin,
+  cuesForCascadeImpact,
+  cuesForCascadeStart,
+  cuesForChainUpdate
+} from './audio/cuePlanner';
+import { playAudioCues, syncAudioMix } from './audio/runtime';
+import type { AudioCue } from './audio/types';
 import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
 import {
   assertSpinPresentationOutcome,
@@ -75,7 +84,8 @@ export class SpinPresentationMachine {
 
   constructor(
     private readonly board: BoardPlaybackPort,
-    private readonly onChange: (snapshot: PresentationSnapshot) => void
+    private readonly onChange: (snapshot: PresentationSnapshot) => void,
+    private readonly onAudio?: (cues: readonly AudioCue[]) => void
   ) {
     this.emit();
   }
@@ -88,8 +98,14 @@ export class SpinPresentationMachine {
     this.onChange({ ...this.snapshot });
   }
 
+  private emitAudio(cues: readonly AudioCue[]): void {
+    if (cues.length === 0) return;
+    (this.onAudio ?? playAudioCues)(cues);
+  }
+
   private patch(patch: Partial<PresentationSnapshot>): void {
     this.snapshot = { ...this.snapshot, ...patch };
+    syncAudioMix(this.snapshot.state, this.snapshot.chain, this.snapshot.chaosEnergy);
     this.emit();
   }
 
@@ -116,20 +132,23 @@ export class SpinPresentationMachine {
       hooks: {
         onCascadeStart: (cascade, index) => {
           this.transition('match');
+          this.emitAudio(cuesForCascadeStart(cascade));
           const meta = outcome.base.cascades[index];
           if (meta) {
             const chainLabel = formatChainLabel(meta.chain);
             this.patch({ chain: meta.chain, featureLabel: formatCascadeFeedback(cascade, chainLabel) });
           }
         },
-        onHighlightComplete: () => {
+        onHighlightComplete: (cascade) => {
           this.transition('explosion');
+          this.emitAudio(cuesForCascadeImpact(cascade));
         },
         onRemovalComplete: () => {
           this.transition('cascade');
         },
         onGravityComplete: (_cascade, index) => {
           const meta = outcome.base.cascades[index];
+          const previousChaosEnergy = this.snapshot.chaosEnergy;
           this.transition('chain_update');
           if (meta) {
             this.patch({
@@ -138,6 +157,7 @@ export class SpinPresentationMachine {
               chaosEnergy: meta.chaosEnergyAfter,
               featureLabel: formatChainLabel(meta.chain)
             });
+            this.emitAudio(cuesForChainUpdate(meta.chain, previousChaosEnergy, meta.chaosEnergyAfter));
           }
         }
       }
@@ -156,6 +176,7 @@ export class SpinPresentationMachine {
 
     this.transition(state);
     this.patch({ featureLabel: feature.label, featureVfx });
+    this.emitAudio([cueForFeature(featureVfx)]);
     await this.board.playSequence(feature.sequence, { motionScale });
     this.patch({ win: feature.winAfter, chaosEnergy: feature.chaosEnergyAfter, featureVfx: null });
   }
@@ -175,6 +196,7 @@ export class SpinPresentationMachine {
 
       this.transition('board_drop');
       this.patch({ featureLabel: 'SPIN' });
+      this.emitAudio([{ id: 'drop' }]);
       await delay(90 * motionScale);
       await this.playBase(outcome, motionScale);
 
@@ -182,6 +204,7 @@ export class SpinPresentationMachine {
       if (hasFeature) {
         this.transition('chaos_ready');
         this.patch({ featureLabel: 'CHAOS READY', chain: 0, featureVfx: null });
+        this.emitAudio([{ id: 'chaos_ready' }]);
         await delay(180 * motionScale);
       }
 
@@ -204,6 +227,7 @@ export class SpinPresentationMachine {
             featureLabel: `CHAOS RUN · R${round.round} · L${round.level} · ${round.livesAfter} LIFE${round.livesAfter === 1 ? '' : 'S'}`,
             featureVfx
           });
+          this.emitAudio([cueForFeature(featureVfx)]);
           await this.board.playSequence(round.sequence, { motionScale });
           this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter, featureVfx: null });
           await delay(80 * motionScale);
@@ -213,6 +237,7 @@ export class SpinPresentationMachine {
       this.transition('settle');
       this.board.showBoard(outcome.finalBoard);
       const winPresentation = getWinPresentationProfile(outcome.totalWin);
+      const winCue = cueForWin(winPresentation, outcome.totalWin);
       this.patch({
         win: outcome.totalWin,
         chaosEnergy: outcome.finalChaosEnergy,
@@ -220,6 +245,7 @@ export class SpinPresentationMachine {
         featureLabel: formatWinPresentation(outcome.totalWin),
         featureVfx: null
       });
+      if (winCue) this.emitAudio([winCue]);
       await delay(winPresentation.holdMs * motionScale);
       this.transition('idle');
       this.patch({ busy: false, featureLabel: null, featureVfx: null });
