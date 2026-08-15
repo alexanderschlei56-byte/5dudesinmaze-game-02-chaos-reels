@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Application, Container, Graphics } from 'pixi.js';
+  import { Application, Container, Graphics, Sprite, type Texture } from 'pixi.js';
   import { onMount } from 'svelte';
   import { AnimationController } from './animation/AnimationController';
   import { planCascadeMotion } from './animation/boardMotion';
@@ -33,6 +33,8 @@
   let viewportHeight = 1;
   let currentBoard: Board | null = null;
   let symbolNodes = new Map<string, Container>();
+  let symbolTextureCache = new Map<SymbolId, Texture>();
+  let symbolTextureRadius = -1;
   let playbackGeneration = 0;
   let playing = false;
   let disposed = false;
@@ -47,7 +49,10 @@
   }
 
   function cellCenter(row: number, col: number, metrics = layout()) {
-    return { x: metrics.offsetX + col * (metrics.cell + metrics.gap) + metrics.cell / 2, y: metrics.offsetY + row * (metrics.cell + metrics.gap) + metrics.cell / 2 };
+    return {
+      x: metrics.offsetX + col * (metrics.cell + metrics.gap) + metrics.cell / 2,
+      y: metrics.offsetY + row * (metrics.cell + metrics.gap) + metrics.cell / 2
+    };
   }
 
   function clearStage() {
@@ -56,13 +61,40 @@
     symbolNodes = new Map();
   }
 
+  function destroySymbolTextures(): void {
+    for (const texture of symbolTextureCache.values()) texture.destroy();
+    symbolTextureCache.clear();
+    symbolTextureRadius = -1;
+  }
+
+  function getSymbolTexture(symbol: SymbolId, radius: number): Texture {
+    if (!app) throw new Error('Board renderer is not ready');
+
+    const radiusKey = Math.max(1, Math.round(radius));
+    if (symbolTextureRadius !== radiusKey) {
+      destroySymbolTextures();
+      symbolTextureRadius = radiusKey;
+    }
+
+    const cached = symbolTextureCache.get(symbol);
+    if (cached) return cached;
+
+    const art = createChaosSymbol(symbol, radiusKey);
+    const texture = app.renderer.generateTexture(art);
+    art.destroy({ children: true });
+    symbolTextureCache.set(symbol, texture);
+    return texture;
+  }
+
   function createSymbolNode(symbol: SymbolId, row: number, col: number, metrics = layout()): Container {
     const radius = metrics.cell * 0.4;
     const node = new Container();
     const center = cellCenter(row, col, metrics);
+    const sprite = new Sprite(getSymbolTexture(symbol, radius));
+    sprite.anchor.set(0.5);
     node.x = center.x;
     node.y = center.y;
-    node.addChild(createChaosSymbol(symbol, radius));
+    node.addChild(sprite);
     return node;
   }
 
@@ -79,32 +111,52 @@
     const rim = Math.max(2, metrics.cell * 0.035);
 
     reactorFrame
-      .roundRect(metrics.offsetX - rim, metrics.offsetY - rim, metrics.gridSize + rim * 2, metrics.gridSize + rim * 2, Math.max(8, metrics.cell * 0.16))
+      .roundRect(
+        metrics.offsetX - rim,
+        metrics.offsetY - rim,
+        metrics.gridSize + rim * 2,
+        metrics.gridSize + rim * 2,
+        Math.max(8, metrics.cell * 0.16)
+      )
       .fill({ color: 0x0a0710, alpha: 0.98 })
       .stroke({ color: 0x7cff3b, width: Math.max(2, metrics.cell * 0.028), alpha: 0.52 });
     reactorFrame
-      .roundRect(metrics.offsetX + rim * 0.65, metrics.offsetY + rim * 0.65, metrics.gridSize - rim * 1.3, metrics.gridSize - rim * 1.3, Math.max(7, metrics.cell * 0.13))
+      .roundRect(
+        metrics.offsetX + rim * 0.65,
+        metrics.offsetY + rim * 0.65,
+        metrics.gridSize - rim * 1.3,
+        metrics.gridSize - rim * 1.3,
+        Math.max(7, metrics.cell * 0.13)
+      )
       .stroke({ color: 0xb14cff, width: Math.max(1, metrics.cell * 0.018), alpha: 0.5 });
 
-    for (let row = 0; row < BOARD_SIZE; row += 1) for (let col = 0; col < BOARD_SIZE; col += 1) {
-      const x = metrics.offsetX + col * (metrics.cell + metrics.gap);
-      const y = metrics.offsetY + row * (metrics.cell + metrics.gap);
-      const accent = (row + col) % 2 === 0 ? 0x5a2b7e : 0x315f45;
-      const tile = new Graphics();
-      tile
-        .roundRect(x, y, metrics.cell, metrics.cell, Math.max(5, metrics.cell * 0.12))
-        .fill({ color: 0x130d1a, alpha: 0.97 })
-        .stroke({ color: accent, width: Math.max(1, metrics.cell * 0.018), alpha: 0.78 });
-      tile
-        .roundRect(x + metrics.cell * 0.055, y + metrics.cell * 0.055, metrics.cell * 0.89, metrics.cell * 0.89, Math.max(4, metrics.cell * 0.09))
-        .stroke({ color: 0xffffff, width: Math.max(1, metrics.cell * 0.008), alpha: 0.08 });
-      grid.addChild(tile);
+    for (let row = 0; row < BOARD_SIZE; row += 1) {
+      for (let col = 0; col < BOARD_SIZE; col += 1) {
+        const x = metrics.offsetX + col * (metrics.cell + metrics.gap);
+        const y = metrics.offsetY + row * (metrics.cell + metrics.gap);
+        const accent = (row + col) % 2 === 0 ? 0x5a2b7e : 0x315f45;
+        const tile = new Graphics();
+        tile
+          .roundRect(x, y, metrics.cell, metrics.cell, Math.max(5, metrics.cell * 0.12))
+          .fill({ color: 0x130d1a, alpha: 0.97 })
+          .stroke({ color: accent, width: Math.max(1, metrics.cell * 0.018), alpha: 0.78 });
+        tile
+          .roundRect(
+            x + metrics.cell * 0.055,
+            y + metrics.cell * 0.055,
+            metrics.cell * 0.89,
+            metrics.cell * 0.89,
+            Math.max(4, metrics.cell * 0.09)
+          )
+          .stroke({ color: 0xffffff, width: Math.max(1, metrics.cell * 0.008), alpha: 0.08 });
+        grid.addChild(tile);
 
-      const symbol = board[row]?.[col];
-      if (!symbol) continue;
-      const node = createSymbolNode(symbol, row, col, metrics);
-      symbols.addChild(node);
-      symbolNodes.set(positionKey({ row, col }), node);
+        const symbol = board[row]?.[col];
+        if (!symbol) continue;
+        const node = createSymbolNode(symbol, row, col, metrics);
+        symbols.addChild(node);
+        symbolNodes.set(positionKey({ row, col }), node);
+      }
     }
 
     app.stage.addChild(reactorFrame, grid, symbols);
@@ -112,15 +164,26 @@
   }
 
   function tween(duration: number, generation: number, update: (progress: number) => void): Promise<void> {
-    if (duration <= 0) { update(1); app?.render(); return Promise.resolve(); }
+    if (duration <= 0) {
+      update(1);
+      app?.render();
+      return Promise.resolve();
+    }
+
     return new Promise((resolve) => {
       const started = performance.now();
       const frame = (now: number) => {
-        if (disposed || generation !== playbackGeneration) { resolve(); return; }
+        if (disposed || generation !== playbackGeneration) {
+          resolve();
+          return;
+        }
         const progress = Math.min(1, (now - started) / duration);
         update(progress);
         app?.render();
-        if (progress >= 1) { resolve(); return; }
+        if (progress >= 1) {
+          resolve();
+          return;
+        }
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
@@ -131,14 +194,16 @@
     renderBoard(board);
     const metrics = layout();
     const moves: Array<MoveSpec & { row: number }> = [];
-    for (let row = 0; row < BOARD_SIZE; row += 1) for (let col = 0; col < BOARD_SIZE; col += 1) {
-      const node = symbolNodes.get(positionKey({ row, col }));
-      if (!node) continue;
-      const target = cellCenter(row, col, metrics);
-      const startY = metrics.offsetY - metrics.cell * (BOARD_SIZE - row + 0.75);
-      node.x = target.x;
-      node.y = startY;
-      moves.push({ node, row, fromX: target.x, fromY: startY, toX: target.x, toY: target.y });
+    for (let row = 0; row < BOARD_SIZE; row += 1) {
+      for (let col = 0; col < BOARD_SIZE; col += 1) {
+        const node = symbolNodes.get(positionKey({ row, col }));
+        if (!node) continue;
+        const target = cellCenter(row, col, metrics);
+        const startY = metrics.offsetY - metrics.cell * (BOARD_SIZE - row + 0.75);
+        node.x = target.x;
+        node.y = startY;
+        moves.push({ node, row, fromX: target.x, fromY: startY, toX: target.x, toY: target.y });
+      }
     }
     app?.render();
     await tween(duration, generation, (progress) => {
@@ -153,15 +218,22 @@
 
   async function animateMatch(cascade: PlaybackCascade, generation: number, duration: number) {
     renderBoard(cascade.boardBefore);
-    const nodes = cascade.removedCells.map((position) => symbolNodes.get(positionKey(position))).filter((node): node is Container => Boolean(node));
+    const nodes = cascade.removedCells
+      .map((position) => symbolNodes.get(positionKey(position)))
+      .filter((node): node is Container => Boolean(node));
     await tween(duration, generation, (progress) => {
       const pulse = 1 + Math.sin(progress * Math.PI) * 0.16;
-      for (const node of nodes) { node.scale.set(pulse); node.alpha = 1; }
+      for (const node of nodes) {
+        node.scale.set(pulse);
+        node.alpha = 1;
+      }
     });
   }
 
   async function animateExplosion(cascade: PlaybackCascade, generation: number, duration: number) {
-    const nodes = cascade.removedCells.map((position) => symbolNodes.get(positionKey(position))).filter((node): node is Container => Boolean(node));
+    const nodes = cascade.removedCells
+      .map((position) => symbolNodes.get(positionKey(position)))
+      .filter((node): node is Container => Boolean(node));
     await tween(duration, generation, (progress) => {
       const eased = easeOutCubic(progress);
       const flash = 1 + Math.sin(progress * Math.PI) * 0.22;
@@ -204,7 +276,10 @@
     renderBoard(plan.boardAfterGravity);
     const metrics = layout();
     const moves: Array<MoveSpec & { order: number }> = [];
-    const orderedSpawns = [...plan.spawnPositions].sort((a, b) => cascade.gravity === 'down' ? a.row - b.row || a.col - b.col : b.row - a.row || a.col - b.col);
+    const orderedSpawns = [...plan.spawnPositions].sort((a, b) =>
+      cascade.gravity === 'down' ? a.row - b.row || a.col - b.col : b.row - a.row || a.col - b.col
+    );
+
     orderedSpawns.forEach((position, index) => {
       const symbol = cascade.boardAfterRefill[position.row]?.[position.col];
       if (!symbol) return;
@@ -218,6 +293,7 @@
       app?.stage.addChild(node);
       moves.push({ node, order: index, fromX: target.x, fromY: startY, toX: target.x, toY: target.y });
     });
+
     app?.render();
     await tween(duration, generation, (progress) => {
       for (const move of moves) {
@@ -271,15 +347,44 @@
     const generation = ++playbackGeneration;
     playing = true;
     const controller = new AnimationController({
-      drop: async (context) => animateInitialDrop(context.sequence.initialBoard, generation, context.timings.initialDrop * context.motionScale),
-      match: async (context) => animateMatch(cascadeFrom(context), generation, context.timings.matchGlow * context.motionScale),
-      explode: async (context) => animateExplosion(cascadeFrom(context), generation, context.timings.explosion * context.motionScale),
-      clear: async (context) => commitClear(cascadeFrom(context), generation, context.timings.clear * context.motionScale),
-      gravity: async (context) => animateGravityPhase(cascadeFrom(context), generation, context.timings.gravity * context.motionScale),
-      refill: async (context) => animateRefillPhase(cascadeFrom(context), generation, context.timings.refill * context.motionScale),
-      chain: async (context) => animateChainPhase(generation, context.timings.chainUpdate * context.motionScale, context.chain ?? 1),
+      drop: async (context) => animateInitialDrop(
+        context.sequence.initialBoard,
+        generation,
+        context.timings.initialDrop * context.motionScale
+      ),
+      match: async (context) => animateMatch(
+        cascadeFrom(context),
+        generation,
+        context.timings.matchGlow * context.motionScale
+      ),
+      explode: async (context) => animateExplosion(
+        cascadeFrom(context),
+        generation,
+        context.timings.explosion * context.motionScale
+      ),
+      clear: async (context) => commitClear(
+        cascadeFrom(context),
+        generation,
+        context.timings.clear * context.motionScale
+      ),
+      gravity: async (context) => animateGravityPhase(
+        cascadeFrom(context),
+        generation,
+        context.timings.gravity * context.motionScale
+      ),
+      refill: async (context) => animateRefillPhase(
+        cascadeFrom(context),
+        generation,
+        context.timings.refill * context.motionScale
+      ),
+      chain: async (context) => animateChainPhase(
+        generation,
+        context.timings.chainUpdate * context.motionScale,
+        context.chain ?? 1
+      ),
       pause: async (durationMs) => pause(durationMs, generation)
     });
+
     try {
       await controller.play(sequence, {
         motionScale: Math.max(0, options.motionScale ?? 1),
@@ -310,11 +415,13 @@
         instance.destroy({ removeView: true }, { children: true });
         return;
       }
+
       app = instance;
       currentBoard = cloneBoard(initialBoard);
       host.appendChild(instance.canvas);
       instance.canvas.setAttribute('aria-label', 'CHAOS REELS 7 by 7 outcome playback board');
       instance.canvas.setAttribute('role', 'img');
+
       const resize = () => {
         if (!app) return;
         const rect = host.getBoundingClientRect();
@@ -323,17 +430,22 @@
         app.renderer.resize(viewportWidth, viewportHeight);
         if (!playing && currentBoard) renderBoard(currentBoard);
       };
+
       resizeObserver = new ResizeObserver(resize);
       resizeObserver.observe(host);
       resize();
     };
+
     void boot();
+
     return () => {
       cancelled = true;
       disposed = true;
       playbackGeneration += 1;
       resizeObserver?.disconnect();
       resizeObserver = null;
+      clearStage();
+      destroySymbolTextures();
       app?.destroy({ removeView: true }, { children: true });
       app = null;
     };
