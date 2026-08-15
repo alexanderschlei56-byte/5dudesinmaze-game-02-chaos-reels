@@ -1,0 +1,38 @@
+name: Rebase symbol assets on main BoardStage
+
+on:
+  push:
+    branches:
+      - "agent/use-uploaded-final-symbol-assets"
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: "agent/use-uploaded-final-symbol-assets"
+          fetch-depth: 0
+
+      - name: Fetch main
+        run: git fetch origin main
+
+      - name: Rebuild BoardStage from main plus supplied assets
+        run: python scripts/rebase_symbol_assets_on_main.py
+
+      - name: Remove temporary patch helpers
+        run: |
+          rm -f scripts/rebase_symbol_assets_on_main.py
+          rm -f .github/workflows/rebase-symbol-assets-on-main.yml
+
+      - name: Commit clean symbol-only integration
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "assets(frontend): preserve main animation while using supplied symbols"
+          git push origin HEAD:agent/use-uploaded-final-symbol-assets
