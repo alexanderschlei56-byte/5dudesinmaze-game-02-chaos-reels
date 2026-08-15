@@ -35,6 +35,8 @@
   let symbolNodes = new Map<string, Container>();
   let symbolTextureCache = new Map<SymbolId, Texture>();
   let symbolTextureRadius = -1;
+  let boardTexture: Texture | null = null;
+  let boardTextureKey = '';
   let playbackGeneration = 0;
   let playing = false;
   let disposed = false;
@@ -55,6 +57,10 @@
     };
   }
 
+  function boardRim(metrics: Layout): number {
+    return Math.max(2, metrics.cell * 0.035);
+  }
+
   function clearStage() {
     if (!app) return;
     for (const child of app.stage.removeChildren()) child.destroy({ children: true });
@@ -65,6 +71,12 @@
     for (const texture of symbolTextureCache.values()) texture.destroy();
     symbolTextureCache.clear();
     symbolTextureRadius = -1;
+  }
+
+  function destroyBoardTexture(): void {
+    boardTexture?.destroy();
+    boardTexture = null;
+    boardTextureKey = '';
   }
 
   function getSymbolTexture(symbol: SymbolId, radius: number): Texture {
@@ -86,16 +98,68 @@
     return texture;
   }
 
+  function getBoardTexture(metrics: Layout): Texture {
+    if (!app) throw new Error('Board renderer is not ready');
+
+    const key = [metrics.cell, metrics.gap, metrics.gridSize]
+      .map((value) => Math.round(value * 100))
+      .join(':');
+    if (boardTexture && boardTextureKey === key) return boardTexture;
+
+    destroyBoardTexture();
+    const rim = boardRim(metrics);
+    const frameSize = metrics.gridSize + rim * 2;
+    const art = new Graphics();
+
+    art
+      .roundRect(0, 0, frameSize, frameSize, Math.max(8, metrics.cell * 0.16))
+      .fill({ color: 0x0a0710, alpha: 0.98 })
+      .stroke({ color: 0x7cff3b, width: Math.max(2, metrics.cell * 0.028), alpha: 0.52 });
+    art
+      .roundRect(
+        rim * 1.65,
+        rim * 1.65,
+        metrics.gridSize - rim * 1.3,
+        metrics.gridSize - rim * 1.3,
+        Math.max(7, metrics.cell * 0.13)
+      )
+      .stroke({ color: 0xb14cff, width: Math.max(1, metrics.cell * 0.018), alpha: 0.5 });
+
+    for (let row = 0; row < BOARD_SIZE; row += 1) {
+      for (let col = 0; col < BOARD_SIZE; col += 1) {
+        const x = rim + col * (metrics.cell + metrics.gap);
+        const y = rim + row * (metrics.cell + metrics.gap);
+        const accent = (row + col) % 2 === 0 ? 0x5a2b7e : 0x315f45;
+        art
+          .roundRect(x, y, metrics.cell, metrics.cell, Math.max(5, metrics.cell * 0.12))
+          .fill({ color: 0x130d1a, alpha: 0.97 })
+          .stroke({ color: accent, width: Math.max(1, metrics.cell * 0.018), alpha: 0.78 });
+        art
+          .roundRect(
+            x + metrics.cell * 0.055,
+            y + metrics.cell * 0.055,
+            metrics.cell * 0.89,
+            metrics.cell * 0.89,
+            Math.max(4, metrics.cell * 0.09)
+          )
+          .stroke({ color: 0xffffff, width: Math.max(1, metrics.cell * 0.008), alpha: 0.08 });
+      }
+    }
+
+    boardTexture = app.renderer.generateTexture(art);
+    boardTextureKey = key;
+    art.destroy();
+    return boardTexture;
+  }
+
   function createSymbolNode(symbol: SymbolId, row: number, col: number, metrics = layout()): Container {
     const radius = metrics.cell * 0.4;
-    const node = new Container();
     const center = cellCenter(row, col, metrics);
     const sprite = new Sprite(getSymbolTexture(symbol, radius));
     sprite.anchor.set(0.5);
-    node.x = center.x;
-    node.y = center.y;
-    node.addChild(sprite);
-    return node;
+    sprite.x = center.x;
+    sprite.y = center.y;
+    return sprite;
   }
 
   function renderBoard(board: Board) {
@@ -105,52 +169,14 @@
     clearStage();
 
     const metrics = layout();
-    const reactorFrame = new Graphics();
-    const grid = new Container();
+    const rim = boardRim(metrics);
+    const boardSprite = new Sprite(getBoardTexture(metrics));
     const symbols = new Container();
-    const rim = Math.max(2, metrics.cell * 0.035);
-
-    reactorFrame
-      .roundRect(
-        metrics.offsetX - rim,
-        metrics.offsetY - rim,
-        metrics.gridSize + rim * 2,
-        metrics.gridSize + rim * 2,
-        Math.max(8, metrics.cell * 0.16)
-      )
-      .fill({ color: 0x0a0710, alpha: 0.98 })
-      .stroke({ color: 0x7cff3b, width: Math.max(2, metrics.cell * 0.028), alpha: 0.52 });
-    reactorFrame
-      .roundRect(
-        metrics.offsetX + rim * 0.65,
-        metrics.offsetY + rim * 0.65,
-        metrics.gridSize - rim * 1.3,
-        metrics.gridSize - rim * 1.3,
-        Math.max(7, metrics.cell * 0.13)
-      )
-      .stroke({ color: 0xb14cff, width: Math.max(1, metrics.cell * 0.018), alpha: 0.5 });
+    boardSprite.x = metrics.offsetX - rim;
+    boardSprite.y = metrics.offsetY - rim;
 
     for (let row = 0; row < BOARD_SIZE; row += 1) {
       for (let col = 0; col < BOARD_SIZE; col += 1) {
-        const x = metrics.offsetX + col * (metrics.cell + metrics.gap);
-        const y = metrics.offsetY + row * (metrics.cell + metrics.gap);
-        const accent = (row + col) % 2 === 0 ? 0x5a2b7e : 0x315f45;
-        const tile = new Graphics();
-        tile
-          .roundRect(x, y, metrics.cell, metrics.cell, Math.max(5, metrics.cell * 0.12))
-          .fill({ color: 0x130d1a, alpha: 0.97 })
-          .stroke({ color: accent, width: Math.max(1, metrics.cell * 0.018), alpha: 0.78 });
-        tile
-          .roundRect(
-            x + metrics.cell * 0.055,
-            y + metrics.cell * 0.055,
-            metrics.cell * 0.89,
-            metrics.cell * 0.89,
-            Math.max(4, metrics.cell * 0.09)
-          )
-          .stroke({ color: 0xffffff, width: Math.max(1, metrics.cell * 0.008), alpha: 0.08 });
-        grid.addChild(tile);
-
         const symbol = board[row]?.[col];
         if (!symbol) continue;
         const node = createSymbolNode(symbol, row, col, metrics);
@@ -159,7 +185,7 @@
       }
     }
 
-    app.stage.addChild(reactorFrame, grid, symbols);
+    app.stage.addChild(boardSprite, symbols);
     app.render();
   }
 
@@ -446,6 +472,7 @@
       resizeObserver = null;
       clearStage();
       destroySymbolTextures();
+      destroyBoardTexture();
       app?.destroy({ removeView: true }, { children: true });
       app = null;
     };
