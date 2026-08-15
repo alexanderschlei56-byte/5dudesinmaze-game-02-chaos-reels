@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Application, Container, Graphics, Sprite, type Texture } from 'pixi.js';
+  import { Application, Container, Graphics, Rectangle, Sprite, type Texture } from 'pixi.js';
   import { onMount } from 'svelte';
   import { AnimationController } from './animation/AnimationController';
   import { planCascadeMotion } from './animation/boardMotion';
@@ -61,6 +61,10 @@
     return Math.max(2, metrics.cell * 0.035);
   }
 
+  function textureResolution(): number {
+    return Math.min(window.devicePixelRatio || 1, 2);
+  }
+
   function clearStage() {
     if (!app) return;
     for (const child of app.stage.removeChildren()) child.destroy({ children: true });
@@ -92,7 +96,13 @@
     if (cached) return cached;
 
     const art = createChaosSymbol(symbol, radiusKey);
-    const texture = app.renderer.generateTexture(art);
+    const extent = Math.max(2, radiusKey * 1.14);
+    const texture = app.renderer.generateTexture({
+      target: art,
+      frame: new Rectangle(-extent, -extent, extent * 2, extent * 2),
+      resolution: textureResolution(),
+      antialias: true
+    });
     art.destroy({ children: true });
     symbolTextureCache.set(symbol, texture);
     return texture;
@@ -146,7 +156,12 @@
       }
     }
 
-    boardTexture = app.renderer.generateTexture(art);
+    boardTexture = app.renderer.generateTexture({
+      target: art,
+      frame: new Rectangle(0, 0, frameSize, frameSize),
+      resolution: textureResolution(),
+      antialias: true
+    });
     boardTextureKey = key;
     art.destroy();
     return boardTexture;
@@ -155,11 +170,16 @@
   function createSymbolNode(symbol: SymbolId, row: number, col: number, metrics = layout()): Container {
     const radius = metrics.cell * 0.4;
     const center = cellCenter(row, col, metrics);
+    const node = new Container();
     const sprite = new Sprite(getSymbolTexture(symbol, radius));
+    const nativeSize = Math.max(sprite.texture.frame.width, sprite.texture.frame.height, 1);
+    const targetSize = metrics.cell * 0.88;
     sprite.anchor.set(0.5);
-    sprite.x = center.x;
-    sprite.y = center.y;
-    return sprite;
+    sprite.scale.set(targetSize / nativeSize);
+    node.x = center.x;
+    node.y = center.y;
+    node.addChild(sprite);
+    return node;
   }
 
   function renderBoard(board: Board) {
@@ -170,10 +190,13 @@
 
     const metrics = layout();
     const rim = boardRim(metrics);
+    const frameSize = metrics.gridSize + rim * 2;
     const boardSprite = new Sprite(getBoardTexture(metrics));
     const symbols = new Container();
     boardSprite.x = metrics.offsetX - rim;
     boardSprite.y = metrics.offsetY - rim;
+    boardSprite.width = frameSize;
+    boardSprite.height = frameSize;
 
     for (let row = 0; row < BOARD_SIZE; row += 1) {
       for (let col = 0; col < BOARD_SIZE; col += 1) {
@@ -460,6 +483,7 @@
       resizeObserver = new ResizeObserver(resize);
       resizeObserver.observe(host);
       resize();
+      requestAnimationFrame(resize);
     };
 
     void boot();
