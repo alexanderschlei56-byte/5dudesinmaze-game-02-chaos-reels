@@ -1,0 +1,34 @@
+name: Apply uploaded symbol mapping
+
+on:
+  push:
+    branches:
+      - "agent/use-uploaded-final-symbol-assets"
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: "agent/use-uploaded-final-symbol-assets"
+
+      - name: Apply renderer patch
+        run: python scripts/patch_uploaded_symbol_assets.py
+
+      - name: Remove temporary patch helpers
+        run: |
+          rm -f scripts/patch_uploaded_symbol_assets.py
+          rm -f .github/workflows/apply-uploaded-symbol-map.yml
+
+      - name: Commit 12-symbol mapping
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "assets(frontend): map all 12 supplied symbol artworks"
+          git push origin HEAD:agent/use-uploaded-final-symbol-assets
