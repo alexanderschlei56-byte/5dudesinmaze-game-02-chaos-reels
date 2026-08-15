@@ -1,28 +1,47 @@
 .board-frame {
+  position: relative;
+  width: min(88vh, 84vw);
+  height: min(88vh, 84vw);
+  max-width: 100%;
+  max-height: 100%;
   border: 0;
   border-radius: 0;
-  padding: 15.2% 14.8% 18.8% 15.2%;
+  padding: 0;
   overflow: visible;
   background:
-    url('/assets/chaos-reels/board.webp') center / 100% 100% no-repeat,
-    radial-gradient(circle at 50% 48%, rgba(117, 41, 255, .26), rgba(8, 11, 20, .9) 62%);
+    url('/assets/chaos-reels/board.webp') center / contain no-repeat,
+    radial-gradient(circle at 50% 48%, rgba(117, 41, 255, .24), rgba(8, 11, 20, .9) 64%);
   box-shadow: 0 24px 90px rgba(0, 0, 0, .48), 0 0 48px rgba(175, 44, 255, .14);
 }
 
+/* The approved reactor artwork owns the outer frame. The Pixi board only
+   occupies the exact inner 7x7 play area instead of shrinking via CSS padding. */
 .board-frame .board-stage {
-  border-radius: 10px;
+  position: absolute;
+  left: 15.2%;
+  top: 15.2%;
+  width: 69.6%;
+  height: 66%;
+  border-radius: 8px;
+}
+
+@media (min-width: 900px) and (min-height: 620px) {
+  .board-frame {
+    width: min(92vh, 86vw);
+    height: min(92vh, 86vw);
+  }
 }
 
 @media (max-aspect-ratio: 4/5) {
   .board-frame {
-    width: min(98vw, 66vh);
-    height: min(98vw, 66vh);
+    width: min(98vw, 72vh);
+    height: min(98vw, 72vh);
   }
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
   .board-frame {
-    width: min(86vh, 74vw);
-    height: min(86vh, 74vw);
+    width: min(92vh, 76vw);
+    height: min(92vh, 76vw);
   }
 }
