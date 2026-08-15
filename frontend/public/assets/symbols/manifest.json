@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "source": "user-supplied CHAOS REELS artwork",
+  "sheet": "uploaded-symbols-12.webp",
+  "sheetSha256": "584068bdcd2e01f367974d13fb99b5eda89721561a6427a50b58e9a293215cf6",
+  "frameWidth": 96,
+  "frameHeight": 96,
+  "columns": 6,
+  "rows": 2,
+  "symbols": {
+    "chaos": { "col": 0, "row": 0 },
+    "bomb": { "col": 1, "row": 0 },
+    "wild": { "col": 2, "row": 0 },
+    "plasma": { "col": 3, "row": 0 },
+    "orb": { "col": 4, "row": 0 },
+    "crystal": { "col": 5, "row": 0 },
+    "core": { "col": 0, "row": 1 },
+    "diamond": { "col": 1, "row": 1 },
+    "crown": { "col": 2, "row": 1 },
+    "lightning": { "col": 3, "row": 1 },
+    "comet": { "col": 4, "row": 1 },
+    "multiplier": { "col": 5, "row": 1 }
+  }
+}
