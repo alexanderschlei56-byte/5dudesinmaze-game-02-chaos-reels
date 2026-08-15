@@ -10,21 +10,21 @@ export type AnimationTimings = {
 };
 
 /**
- * CHAOS REELS animation timings v1.
+ * CHAOS REELS animation timings v2.
  *
- * These values intentionally keep outcome presentation fast. They do not add
- * artificial result delays; the renderer only visualizes an already-resolved
- * deterministic server outcome.
+ * Presentation stays fast and outcome-driven, but the rhythm now gives each
+ * cascade a short readable impact: punch -> burst -> gravity -> refill.
+ * The renderer only visualizes an already-resolved deterministic server outcome.
  */
 export const DEFAULT_ANIMATION_TIMINGS: Readonly<AnimationTimings> = Object.freeze({
-  initialDrop: 320,
-  matchGlow: 160,
-  explosion: 220,
+  initialDrop: 285,
+  matchGlow: 145,
+  explosion: 190,
   clear: 0,
-  gravity: 240,
-  refill: 260,
-  chainUpdate: 120,
-  betweenCascades: 90
+  gravity: 205,
+  refill: 235,
+  chainUpdate: 125,
+  betweenCascades: 65
 });
 
 export function resolveAnimationTimings(
