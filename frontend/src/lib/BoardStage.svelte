@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Application, Container, Graphics, Rectangle, Sprite, type Texture } from 'pixi.js';
+  import { Application, Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
   import { onMount } from 'svelte';
   import { AnimationController } from './animation/AnimationController';
   import { planCascadeMotion } from './animation/boardMotion';
@@ -30,6 +30,19 @@
   const PLASMA_PURPLE = 0xb14cff;
   const REACTOR_ORANGE = 0xff7a2f;
   const GOLD = 0xffd66b;
+  const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-10.webp';
+  const UPLOADED_SYMBOL_FRAMES: Partial<Record<SymbolId, { col: number; row: number }>> = {
+    chaos: { col: 0, row: 0 },
+    bomb: { col: 1, row: 0 },
+    wild: { col: 2, row: 0 },
+    plasma: { col: 3, row: 0 },
+    orb: { col: 4, row: 0 },
+    crystal: { col: 0, row: 1 },
+    core: { col: 1, row: 1 },
+    diamond: { col: 2, row: 1 },
+    crown: { col: 3, row: 1 },
+    lightning: { col: 4, row: 1 }
+  };
 
   let host: HTMLDivElement;
   let app: Application | null = null;
@@ -40,6 +53,7 @@
   let symbolNodes = new Map<string, Container>();
   let symbolTextureCache = new Map<SymbolId, Texture>();
   let symbolTextureRadius = -1;
+  let uploadedSheetTexture: Texture | null = null;
   let boardTexture: Texture | null = null;
   let boardTextureKey = '';
   let playbackGeneration = 0;
@@ -96,18 +110,32 @@
     boardTextureKey = '';
   }
 
+  function getUploadedSymbolTexture(symbol: SymbolId): Texture | null {
+    const frame = UPLOADED_SYMBOL_FRAMES[symbol];
+    if (!frame || !uploadedSheetTexture) return null;
+    const source = uploadedSheetTexture.source;
+    return new Texture({
+      source,
+      frame: new Rectangle(frame.col * 256, frame.row * 256, 256, 256)
+    });
+  }
+
   function getSymbolTexture(symbol: SymbolId, radius: number): Texture {
     if (!app) throw new Error('Board renderer is not ready');
-
-    const radiusKey = Math.max(1, Math.round(radius));
-    if (symbolTextureRadius !== radiusKey) {
-      destroySymbolTextures();
-      symbolTextureRadius = radiusKey;
-    }
 
     const cached = symbolTextureCache.get(symbol);
     if (cached) return cached;
 
+    const uploaded = getUploadedSymbolTexture(symbol);
+    if (uploaded) {
+      symbolTextureCache.set(symbol, uploaded);
+      return uploaded;
+    }
+
+    // The user supplied exact artwork for 10 of 12 symbols. Keep the existing
+    // Comet/Multiplier fallback only until those two exact files are supplied.
+    const radiusKey = Math.max(1, Math.round(radius));
+    if (symbolTextureRadius !== radiusKey) symbolTextureRadius = radiusKey;
     const art = createChaosSymbol(symbol, radiusKey);
     const extent = Math.max(2, radiusKey * 1.2);
     const texture = app.renderer.generateTexture({
@@ -201,7 +229,7 @@
     const node = new Container();
     const sprite = new Sprite(getSymbolTexture(symbol, radius));
     const nativeSize = Math.max(sprite.texture.frame.width, sprite.texture.frame.height, 1);
-    const targetSize = metrics.cell * 0.96;
+    const targetSize = metrics.cell * 0.92;
     sprite.anchor.set(0.5);
     sprite.scale.set(targetSize / nativeSize);
     node.x = center.x;
@@ -352,23 +380,22 @@
         const punch = Math.sin(progress * Math.PI);
         for (const [index, node] of nodes.entries()) {
           node.scale.set(1 + punch * 0.16);
-          node.rotation = Math.sin(progress * Math.PI * 2 + index * 0.7) * 0.018 * punch;
-          node.alpha = 0.94 + punch * 0.06;
+          node.rotation = Math.sin(progress * Math.PI * 2 + index * 0.7) * 0.025 * punch;
+          node.alpha = 1;
         }
         for (const impact of impacts) {
-          const delayed = Math.max(0, Math.min(1, progress * 1.15 - impact.index * 0.004));
-          impact.node.scale.set(0.45 + delayed * 1.05);
-          impact.node.alpha = Math.sin(delayed * Math.PI) * 0.9;
-          impact.node.rotation = delayed * (impact.index % 2 === 0 ? 0.25 : -0.25);
+          const delay = Math.min(0.25, impact.index * 0.018);
+          const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay)));
+          impact.node.alpha = Math.sin(local * Math.PI) * 0.9;
+          impact.node.scale.set(0.45 + easeOutCubic(local) * 1.1);
+          impact.node.rotation = local * 0.38 * (impact.index % 2 === 0 ? 1 : -1);
         }
       });
     } finally {
-      layer.removeFromParent();
       layer.destroy({ children: true });
       for (const node of nodes) {
         node.scale.set(1);
         node.rotation = 0;
-        node.alpha = 1;
       }
     }
   }
@@ -380,30 +407,28 @@
       .map((position) => symbolNodes.get(positionKey(position)))
       .filter((node): node is Container => Boolean(node));
     const { layer, impacts } = createImpactLayer(cascade.removedCells, metrics, REACTOR_ORANGE, PLASMA_PURPLE);
-    const shakeStrength = Math.min(5.5, 1.5 + cascade.removedCells.length * 0.12);
     app.stage.addChild(layer);
 
     try {
       await tween(duration, generation, (progress) => {
         const eased = easeOutCubic(progress);
-        const burst = Math.sin(progress * Math.PI);
+        const flash = Math.sin(Math.min(1, progress * 1.5) * Math.PI);
+        app!.stage.x = Math.sin(progress * Math.PI * 7) * metrics.cell * 0.018 * (1 - progress);
+        app!.stage.y = Math.cos(progress * Math.PI * 8) * metrics.cell * 0.012 * (1 - progress);
         for (const [index, node] of nodes.entries()) {
           node.alpha = 1 - eased;
-          node.scale.set(Math.max(0.06, 1 + burst * 0.24 - eased * 0.94));
-          node.rotation = (index % 2 === 0 ? 1 : -1) * eased * 0.18;
+          node.scale.set(1 + flash * 0.28 - eased * 0.82);
+          node.rotation = (index % 2 === 0 ? 1 : -1) * eased * 0.11;
         }
         for (const impact of impacts) {
-          impact.node.alpha = (1 - eased) * 0.95;
-          impact.node.scale.set(0.42 + eased * 2.05);
-          impact.node.rotation = eased * (impact.index % 2 === 0 ? 0.55 : -0.55);
+          const local = Math.max(0, Math.min(1, progress * 1.25));
+          impact.node.alpha = (1 - local) * 0.92;
+          impact.node.scale.set(0.5 + easeOutCubic(local) * 1.7);
+          impact.node.rotation = local * 0.7 * (impact.index % 2 === 0 ? 1 : -1);
         }
-        const falloff = 1 - progress;
-        app!.stage.x = Math.sin(progress * Math.PI * 10) * shakeStrength * falloff;
-        app!.stage.y = Math.cos(progress * Math.PI * 13) * shakeStrength * 0.62 * falloff;
       });
     } finally {
       resetStageTransform();
-      layer.removeFromParent();
       layer.destroy({ children: true });
     }
   }
@@ -425,19 +450,16 @@
     renderBoard(cascade.boardAfterRemoval);
     const plan = planCascadeMotion(cascade.boardAfterRemoval, cascade.boardAfterRefill, cascade.gravity);
     const moves = plan.survivorMoves.map((move) => moveSpecForPosition(move.from, move.to));
-
     await tween(duration, generation, (progress) => {
       const eased = easeOutBack(progress);
-      const landing = Math.max(0, Math.min(1, (progress - 0.72) / 0.28));
-      const impact = Math.sin(landing * Math.PI);
-      for (const move of moves) {
+      const settle = Math.sin(progress * Math.PI) * 0.025;
+      for (const [index, move] of moves.entries()) {
         move.node.x = lerp(move.fromX, move.toX, eased);
         move.node.y = lerp(move.fromY, move.toY, eased);
-        move.node.scale.set(1 + impact * 0.045, 1 - impact * 0.04);
+        move.node.rotation = (index % 2 === 0 ? 1 : -1) * settle;
       }
     });
-
-    for (const move of moves) move.node.scale.set(1);
+    for (const move of moves) move.node.rotation = 0;
     if (generation === playbackGeneration) renderBoard(plan.boardAfterGravity);
   }
 
@@ -456,12 +478,11 @@
       const node = createSymbolNode(symbol, position.row, position.col, metrics);
       const target = cellCenter(position.row, position.col, metrics);
       const startY = cascade.gravity === 'down'
-        ? metrics.offsetY - metrics.cell * (1.35 + index / BOARD_SIZE)
-        : metrics.offsetY + metrics.gridSize + metrics.cell * (1.35 + index / BOARD_SIZE);
+        ? metrics.offsetY - metrics.cell * (1.4 + index / BOARD_SIZE)
+        : metrics.offsetY + metrics.gridSize + metrics.cell * (1.4 + index / BOARD_SIZE);
       node.x = target.x;
       node.y = startY;
-      node.scale.set(0.78, 1.17);
-      node.rotation = (index % 2 === 0 ? -1 : 1) * 0.04;
+      node.scale.set(0.86, 1.12);
       app?.stage.addChild(node);
       moves.push({ node, order: index, fromX: target.x, fromY: startY, toX: target.x, toY: target.y });
     });
@@ -469,54 +490,44 @@
     app?.render();
     await tween(duration, generation, (progress) => {
       for (const move of moves) {
-        const delay = Math.min(0.24, move.order * 0.009);
+        const delay = Math.min(0.25, move.order * 0.01);
         const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay)));
-        const landing = Math.max(0, Math.min(1, (local - 0.72) / 0.28));
+        const landing = Math.max(0, Math.min(1, (local - 0.68) / 0.32));
         const impact = Math.sin(landing * Math.PI);
         move.node.y = lerp(move.fromY, move.toY, easeOutBack(local));
-        move.node.scale.set(lerp(0.78, 1, local) + impact * 0.075, lerp(1.17, 1, local) - impact * 0.065);
-        move.node.rotation = lerp((move.order % 2 === 0 ? -1 : 1) * 0.04, 0, easeOutCubic(local));
+        move.node.scale.set(lerp(0.86, 1, local) + impact * 0.09, lerp(1.12, 1, local) - impact * 0.06);
       }
     });
-
-    for (const move of moves) {
-      move.node.scale.set(1);
-      move.node.rotation = 0;
-    }
+    for (const move of moves) move.node.scale.set(1);
     if (generation === playbackGeneration) renderBoard(cascade.boardAfterRefill);
   }
 
   async function animateChainPhase(generation: number, duration: number, chain: number) {
-    if (!app) return;
     const profile = getChainVfxProfile(chain);
-    const nodes = [...symbolNodes.values()];
-    const shake = profile.chaosTransition ? 4 : Math.max(0.5, (chain - 1) * 0.35);
-
-    try {
-      await tween(duration, generation, (progress) => {
-        const wave = profile.chaosTransition
-          ? Math.pow(Math.sin(progress * Math.PI * 2), 2)
-          : Math.sin(progress * Math.PI);
-        const pulse = 1 + (profile.pulseScale - 1) * wave;
-        for (const [index, node] of nodes.entries()) {
-          const ripple = Math.sin(progress * Math.PI * 2 + index * 0.24) * 0.012 * wave;
-          node.scale.set(pulse + ripple);
-          node.alpha = Math.min(1, 0.9 + profile.glowAlpha * 0.1 * wave);
-          node.rotation = ripple * (profile.chaosTransition ? 2.2 : 0.8);
-        }
-        const falloff = Math.sin(progress * Math.PI);
-        app!.stage.x = Math.sin(progress * Math.PI * 8) * shake * falloff;
-        app!.stage.y = profile.chaosTransition ? Math.cos(progress * Math.PI * 11) * shake * 0.45 * falloff : 0;
-      });
-    } finally {
-      resetStageTransform();
-      for (const node of nodes) {
-        node.scale.set(1);
-        node.alpha = 1;
-        node.rotation = 0;
+    const metrics = layout();
+    const entries = [...symbolNodes.entries()];
+    await tween(duration, generation, (progress) => {
+      for (const [key, node] of entries) {
+        const [row, col] = key.split(':').map(Number);
+        const distance = Math.abs(row - 3) + Math.abs(col - 3);
+        const local = Math.max(0, Math.min(1, progress * 1.45 - distance * 0.055));
+        const wave = Math.sin(local * Math.PI);
+        const strength = profile.chaosTransition ? 0.18 : profile.pulseScale - 1;
+        node.scale.set(1 + wave * strength);
+        node.rotation = (col % 2 === 0 ? 1 : -1) * wave * (profile.chaosTransition ? 0.045 : 0.012);
+        node.alpha = Math.min(1, 0.92 + profile.glowAlpha * 0.08 * wave);
       }
-      app?.render();
+      if (profile.chaosTransition && app) {
+        app.stage.x = Math.sin(progress * Math.PI * 6) * metrics.cell * 0.012 * (1 - progress);
+      }
+    });
+    resetStageTransform();
+    for (const [, node] of entries) {
+      node.scale.set(1);
+      node.alpha = 1;
+      node.rotation = 0;
     }
+    app?.render();
   }
 
   async function pause(duration: number, generation: number) {
@@ -584,7 +595,6 @@
         isCancelled: () => disposed || generation !== playbackGeneration
       });
     } finally {
-      resetStageTransform();
       if (generation === playbackGeneration) {
         playing = false;
         if (currentBoard) renderBoard(currentBoard);
@@ -604,6 +614,12 @@
         autoStart: false,
         resolution: Math.min(window.devicePixelRatio || 1, 2)
       });
+      if (cancelled) {
+        instance.destroy({ removeView: true }, { children: true });
+        return;
+      }
+
+      uploadedSheetTexture = await Assets.load<Texture>(UPLOADED_SYMBOL_SHEET);
       if (cancelled) {
         instance.destroy({ removeView: true }, { children: true });
         return;
@@ -641,6 +657,7 @@
       clearStage();
       destroySymbolTextures();
       destroyBoardTexture();
+      uploadedSheetTexture = null;
       app?.destroy({ removeView: true }, { children: true });
       app = null;
     };
