@@ -1,6 +1,7 @@
 {
   "version": 1,
   "source": "user-supplied CHAOS REELS artwork",
+  "artworkPolicy": "No redraw, recolor or stylistic reinterpretation. Sheet preparation is rendering-only.",
   "sheet": "uploaded-symbols-12.webp",
   "sheetSha256": "584068bdcd2e01f367974d13fb99b5eda89721561a6427a50b58e9a293215cf6",
   "frameWidth": 96,
