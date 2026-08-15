@@ -1,6 +1,17 @@
 import { resolveSynthProfile } from './profiles';
 import type { AudioCue } from './types';
 
+type AudioContextConstructor = new () => AudioContext;
+type WebKitAudioWindow = Window & typeof globalThis & {
+  webkitAudioContext?: AudioContextConstructor;
+};
+
+function resolveAudioContextConstructor(): AudioContextConstructor | null {
+  if (typeof window === 'undefined') return null;
+  const candidate = window.AudioContext ?? (window as WebKitAudioWindow).webkitAudioContext;
+  return candidate ?? null;
+}
+
 export class AudioDirector {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -13,11 +24,16 @@ export class AudioDirector {
     return Boolean(this.context && this.context.state !== 'closed');
   }
 
-  async unlock(): Promise<void> {
-    if (typeof window === 'undefined' || typeof window.AudioContext === 'undefined') return;
+  get isRunning(): boolean {
+    return this.context?.state === 'running';
+  }
+
+  async unlock(): Promise<boolean> {
+    const AudioContextClass = resolveAudioContextConstructor();
+    if (!AudioContextClass) return false;
 
     if (!this.context) {
-      const context = new window.AudioContext();
+      const context = new AudioContextClass();
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
       master.connect(context.destination);
@@ -32,9 +48,17 @@ export class AudioDirector {
       this.startMusicBed();
     }
 
-    if (this.context.state === 'suspended') await this.context.resume();
+    if (this.context.state === 'suspended') {
+      try {
+        await this.context.resume();
+      } catch (error) {
+        console.warn('Unable to resume CHAOS REELS WebAudio context', error);
+      }
+    }
+
     this.applyMute();
     this.applyMusicIntensity();
+    return this.context.state === 'running';
   }
 
   setMuted(muted: boolean): void {
@@ -50,6 +74,10 @@ export class AudioDirector {
   play(cues: readonly AudioCue[]): void {
     if (!this.context || !this.master || this.context.state !== 'running' || this.muted) return;
     for (const cue of cues) this.playCue(cue);
+  }
+
+  playConfirmation(): void {
+    this.play([{ id: 'match' }]);
   }
 
   dispose(): void {
@@ -74,7 +102,7 @@ export class AudioDirector {
   private applyMusicIntensity(): void {
     if (!this.context || !this.musicGain) return;
     const now = this.context.currentTime;
-    const gain = this.targetMusicIntensity * 0.025;
+    const gain = this.targetMusicIntensity * 0.045;
     this.musicGain.gain.cancelScheduledValues(now);
     this.musicGain.gain.setTargetAtTime(gain, now, 0.08);
   }
@@ -100,7 +128,7 @@ export class AudioDirector {
     const context = this.context;
     const profile = resolveSynthProfile(cue);
     const bus = context.createGain();
-    bus.gain.value = profile.masterGain;
+    bus.gain.value = Math.min(0.22, profile.masterGain * 1.35);
     bus.connect(this.master);
 
     const endAt = context.currentTime + profile.durationMs / 1000 + 0.12;
