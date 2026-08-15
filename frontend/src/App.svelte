@@ -49,6 +49,8 @@
     rgsUrl: 'https://mock.rgs.local'
   };
 
+  const TURBO_MOTION_SCALE = 0.18;
+
   let hud: HudState = {
     balance: 0,
     bet: 1,
@@ -169,7 +171,9 @@
     if (!session) throw new Error('Stake session is not initialized');
     lastOutcome = outcome;
     const player = ensureMachine();
-    await player.play(outcome, { motionScale: fastMode && !jurisdiction?.disabledTurbo ? 0.22 : 1 });
+    await player.play(outcome, {
+      motionScale: fastMode && !jurisdiction?.disabledTurbo ? TURBO_MOTION_SCALE : 1
+    });
 
     try {
       await session.recordPresentationProgress('presentation_complete');
