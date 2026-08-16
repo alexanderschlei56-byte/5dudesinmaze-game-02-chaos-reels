@@ -1,9 +1,12 @@
 .game-shell {
   background-color: #090611 !important;
-  background-image: var(--chaos-world-image, none) !important;
-  background-position: center !important;
-  background-size: cover !important;
-  background-repeat: no-repeat !important;
+  background-image:
+    var(--chaos-world-image, none),
+    radial-gradient(circle at 50% 48%, rgba(116, 31, 160, 0.2), transparent 42%),
+    linear-gradient(90deg, #090611 0%, #12091c 30%, #12091c 70%, #090611 100%) !important;
+  background-position: center, center, center !important;
+  background-size: min(100vw, 1400px) min(100vw, 1400px), cover, cover !important;
+  background-repeat: no-repeat, no-repeat, no-repeat !important;
 }
 
 .game-shell::before,
