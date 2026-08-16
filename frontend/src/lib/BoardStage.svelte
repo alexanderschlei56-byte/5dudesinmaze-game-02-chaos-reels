@@ -433,6 +433,11 @@
     renderBoard(board);
   }
 
+  // BoardPlaybackPort compatibility: App/stateMachine call showBoard().
+  export function showBoard(board: Board): void {
+    setBoard(board);
+  }
+
   onMount(() => {
     disposed = false;
     const pixi = new Application();

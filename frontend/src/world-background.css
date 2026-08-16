@@ -1,0 +1,21 @@
+.game-shell {
+  background-color: #090611 !important;
+  background-image: var(--chaos-world-image, none) !important;
+  background-position: center !important;
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+}
+
+.game-shell::before,
+.game-shell::after,
+.board-frame::before,
+.board-frame::after {
+  display: none !important;
+}
+
+.board-frame {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
