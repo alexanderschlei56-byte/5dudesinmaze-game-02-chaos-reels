@@ -20,16 +20,29 @@
 
   export let initialBoard: Board;
 
-  type Layout = { cell: number; gap: number; gridSize: number; offsetX: number; offsetY: number };
+  type Layout = {
+    cell: number;
+    gap: number;
+    gridSize: number;
+    offsetX: number;
+    offsetY: number;
+    boardSize: number;
+    boardX: number;
+    boardY: number;
+  };
   type MoveSpec = { node: Container; fromX: number; fromY: number; toX: number; toY: number };
   type ImpactSpec = { node: Graphics; index: number };
 
   const BOARD_SIZE = 7;
   const PLASMA_GREEN = 0x7cff3b;
   const PLASMA_PURPLE = 0xb14cff;
-  const REACTOR_ORANGE = 0xff7a2f;
-  const GOLD = 0xffd66b;
   const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp?v=584068bd';
+  const UPLOADED_BOARD_PARTS = Array.from(
+    { length: 8 },
+    (_, index) => `/assets/board/parts/part${String(index).padStart(2, '0')}.b64?v=df2c5628`
+  );
+  const BOARD_CELL_X = [256, 384.5, 506.5, 626.5, 746, 867, 995.5].map((value) => value / 1254);
+  const BOARD_CELL_Y = [252, 366.5, 480, 595.5, 713, 828.5, 941.5].map((value) => value / 1254);
   const UPLOADED_SYMBOL_FRAMES: Record<SymbolId, { col: number; row: number }> = {
     chaos: { col: 0, row: 0 },
     bomb: { col: 1, row: 0 },
@@ -54,34 +67,36 @@
   let symbolNodes = new Map<string, Container>();
   let symbolTextureCache = new Map<SymbolId, Texture>();
   let uploadedSheetTexture: Texture | null = null;
-  let boardTexture: Texture | null = null;
-  let boardTextureKey = '';
+  let uploadedBoardTexture: Texture | null = null;
+  let uploadedBoardObjectUrl: string | null = null;
   let playbackGeneration = 0;
   let playing = false;
   let disposed = false;
 
   function layout(): Layout {
-    const size = Math.max(1, Math.min(viewportWidth, viewportHeight));
-    const gap = Math.max(2, size * 0.008);
-    const padding = Math.max(4, size * 0.018);
-    const cell = Math.max(1, (size - padding * 2 - gap * (BOARD_SIZE - 1)) / BOARD_SIZE);
-    const gridSize = cell * BOARD_SIZE + gap * (BOARD_SIZE - 1);
-    return { cell, gap, gridSize, offsetX: (viewportWidth - gridSize) / 2, offsetY: (viewportHeight - gridSize) / 2 };
+    const boardSize = Math.max(1, Math.min(viewportWidth, viewportHeight));
+    const boardX = (viewportWidth - boardSize) / 2;
+    const boardY = (viewportHeight - boardSize) / 2;
+    const cell = boardSize * 0.0825;
+    const gap = 0;
+    const gridSize = boardSize * 0.59;
+    return {
+      cell,
+      gap,
+      gridSize,
+      offsetX: boardX + boardSize * BOARD_CELL_X[0] - cell / 2,
+      offsetY: boardY + boardSize * BOARD_CELL_Y[0] - cell / 2,
+      boardSize,
+      boardX,
+      boardY
+    };
   }
 
   function cellCenter(row: number, col: number, metrics = layout()) {
     return {
-      x: metrics.offsetX + col * (metrics.cell + metrics.gap) + metrics.cell / 2,
-      y: metrics.offsetY + row * (metrics.cell + metrics.gap) + metrics.cell / 2
+      x: metrics.boardX + metrics.boardSize * BOARD_CELL_X[col],
+      y: metrics.boardY + metrics.boardSize * BOARD_CELL_Y[row]
     };
-  }
-
-  function boardRim(metrics: Layout): number {
-    return Math.max(2, metrics.cell * 0.035);
-  }
-
-  function textureResolution(): number {
-    return Math.min(window.devicePixelRatio || 1, 2);
   }
 
   function resetStageTransform(): void {
@@ -103,12 +118,6 @@
     symbolTextureCache.clear();
   }
 
-  function destroyBoardTexture(): void {
-    boardTexture?.destroy();
-    boardTexture = null;
-    boardTextureKey = '';
-  }
-
   function getUploadedSymbolTexture(symbol: SymbolId): Texture {
     if (!uploadedSheetTexture) throw new Error('Uploaded symbol artwork is not loaded');
     const frame = UPLOADED_SYMBOL_FRAMES[symbol];
@@ -126,78 +135,20 @@
     return texture;
   }
 
-  function getBoardTexture(metrics: Layout): Texture {
-    if (!app) throw new Error('Board renderer is not ready');
-
-    const key = [metrics.cell, metrics.gap, metrics.gridSize]
-      .map((value) => Math.round(value * 100))
-      .join(':');
-    if (boardTexture && boardTextureKey === key) return boardTexture;
-
-    destroyBoardTexture();
-    const rim = boardRim(metrics);
-    const frameSize = metrics.gridSize + rim * 2;
-    const art = new Graphics();
-
-    art
-      .roundRect(0, 0, frameSize, frameSize, Math.max(8, metrics.cell * 0.16))
-      .fill({ color: 0x08060d, alpha: 0.99 })
-      .stroke({ color: PLASMA_GREEN, width: Math.max(2, metrics.cell * 0.032), alpha: 0.7 });
-    art
-      .roundRect(
-        rim * 1.45,
-        rim * 1.45,
-        metrics.gridSize - rim * 0.9,
-        metrics.gridSize - rim * 0.9,
-        Math.max(7, metrics.cell * 0.13)
-      )
-      .stroke({ color: PLASMA_PURPLE, width: Math.max(1, metrics.cell * 0.02), alpha: 0.64 });
-
-    const stripeHeight = Math.max(3, metrics.cell * 0.055);
-    for (let index = 0; index < 6; index += 1) {
-      const x = rim + metrics.cell * 0.12 + index * metrics.cell * 0.18;
-      art.poly([
-        x, rim + metrics.cell * 0.02,
-        x + metrics.cell * 0.1, rim + metrics.cell * 0.02,
-        x + metrics.cell * 0.02, rim + stripeHeight,
-        x - metrics.cell * 0.08, rim + stripeHeight
-      ]).fill({ color: index % 2 === 0 ? GOLD : 0x29132f, alpha: 0.82 });
-    }
-
-    for (let row = 0; row < BOARD_SIZE; row += 1) {
-      for (let col = 0; col < BOARD_SIZE; col += 1) {
-        const x = rim + col * (metrics.cell + metrics.gap);
-        const y = rim + row * (metrics.cell + metrics.gap);
-        const accent = (row + col) % 2 === 0 ? 0x6b318d : 0x2e6948;
-        art
-          .roundRect(x, y, metrics.cell, metrics.cell, Math.max(5, metrics.cell * 0.12))
-          .fill({ color: 0x130d1a, alpha: 0.98 })
-          .stroke({ color: accent, width: Math.max(1, metrics.cell * 0.02), alpha: 0.9 });
-        art
-          .roundRect(
-            x + metrics.cell * 0.055,
-            y + metrics.cell * 0.055,
-            metrics.cell * 0.89,
-            metrics.cell * 0.89,
-            Math.max(4, metrics.cell * 0.09)
-          )
-          .stroke({ color: 0xffffff, width: Math.max(1, metrics.cell * 0.008), alpha: 0.1 });
-
-        const rivetRadius = Math.max(1, metrics.cell * 0.018);
-        art.circle(x + metrics.cell * 0.12, y + metrics.cell * 0.12, rivetRadius).fill({ color: 0x7a6c82, alpha: 0.72 });
-        art.circle(x + metrics.cell * 0.88, y + metrics.cell * 0.88, rivetRadius).fill({ color: 0x7a6c82, alpha: 0.58 });
-      }
-    }
-
-    boardTexture = app.renderer.generateTexture({
-      target: art,
-      frame: new Rectangle(0, 0, frameSize, frameSize),
-      resolution: textureResolution(),
-      antialias: true
-    });
-    boardTextureKey = key;
-    art.destroy();
-    return boardTexture;
+  async function loadUploadedBoardTexture(): Promise<void> {
+    const parts = await Promise.all(
+      UPLOADED_BOARD_PARTS.map(async (url) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Failed to load board asset part: ${response.status}`);
+        return (await response.text()).trim();
+      })
+    );
+    const binary = atob(parts.join(''));
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    const blob = new Blob([bytes], { type: 'image/webp' });
+    uploadedBoardObjectUrl = URL.createObjectURL(blob);
+    uploadedBoardTexture = await Assets.load(uploadedBoardObjectUrl);
   }
 
   function createSymbolNode(symbol: SymbolId, row: number, col: number, metrics = layout()): Container {
@@ -205,7 +156,7 @@
     const node = new Container();
     const sprite = new Sprite(getSymbolTexture(symbol));
     const nativeSize = Math.max(sprite.texture.frame.width, sprite.texture.frame.height, 1);
-    const targetSize = metrics.cell * 0.96;
+    const targetSize = metrics.cell * 0.94;
     sprite.anchor.set(0.5);
     sprite.scale.set(targetSize / nativeSize);
     node.x = center.x;
@@ -215,20 +166,18 @@
   }
 
   function renderBoard(board: Board) {
-    if (!app) return;
+    if (!app || !uploadedBoardTexture) return;
     assertBoard(board);
     currentBoard = cloneBoard(board);
     clearStage();
 
     const metrics = layout();
-    const rim = boardRim(metrics);
-    const frameSize = metrics.gridSize + rim * 2;
-    const boardSprite = new Sprite(getBoardTexture(metrics));
+    const boardSprite = new Sprite(uploadedBoardTexture);
     const symbols = new Container();
-    boardSprite.x = metrics.offsetX - rim;
-    boardSprite.y = metrics.offsetY - rim;
-    boardSprite.width = frameSize;
-    boardSprite.height = frameSize;
+    boardSprite.x = metrics.boardX;
+    boardSprite.y = metrics.boardY;
+    boardSprite.width = metrics.boardSize;
+    boardSprite.height = metrics.boardSize;
 
     for (let row = 0; row < BOARD_SIZE; row += 1) {
       for (let col = 0; col < BOARD_SIZE; col += 1) {
@@ -244,25 +193,41 @@
     app.render();
   }
 
-  function createImpactLayer(positions: Position[], metrics: Layout, colorA = PLASMA_PURPLE, colorB = PLASMA_GREEN): { layer: Container; impacts: ImpactSpec[] } {
+  function createImpactLayer(
+    positions: Position[],
+    metrics: Layout,
+    colorA = PLASMA_PURPLE,
+    colorB = PLASMA_GREEN
+  ): { layer: Container; impacts: ImpactSpec[] } {
     const layer = new Container();
     const impacts: ImpactSpec[] = [];
 
     positions.forEach((position, index) => {
       const center = cellCenter(position.row, position.col, metrics);
       const ring = new Graphics();
-      ring.circle(0, 0, metrics.cell * 0.23)
+      ring
+        .circle(0, 0, metrics.cell * 0.23)
         .stroke({ color: index % 2 === 0 ? colorA : colorB, width: Math.max(2, metrics.cell * 0.032), alpha: 0.96 });
-      ring.poly([
-        0, -metrics.cell * 0.34,
-        metrics.cell * 0.08, -metrics.cell * 0.08,
-        metrics.cell * 0.34, 0,
-        metrics.cell * 0.08, metrics.cell * 0.08,
-        0, metrics.cell * 0.34,
-        -metrics.cell * 0.08, metrics.cell * 0.08,
-        -metrics.cell * 0.34, 0,
-        -metrics.cell * 0.08, -metrics.cell * 0.08
-      ]).stroke({ color: index % 2 === 0 ? colorB : colorA, width: Math.max(1, metrics.cell * 0.018), alpha: 0.7 });
+      ring
+        .poly([
+          0,
+          -metrics.cell * 0.34,
+          metrics.cell * 0.08,
+          -metrics.cell * 0.08,
+          metrics.cell * 0.34,
+          0,
+          metrics.cell * 0.08,
+          metrics.cell * 0.08,
+          0,
+          metrics.cell * 0.34,
+          -metrics.cell * 0.08,
+          metrics.cell * 0.08,
+          -metrics.cell * 0.34,
+          0,
+          -metrics.cell * 0.08,
+          -metrics.cell * 0.08
+        ])
+        .stroke({ color: index % 2 === 0 ? colorB : colorA, width: Math.max(1, metrics.cell * 0.018), alpha: 0.7 });
       ring.x = center.x;
       ring.y = center.y;
       ring.scale.set(0.45);
@@ -311,7 +276,7 @@
         const node = symbolNodes.get(positionKey({ row, col }));
         if (!node) continue;
         const target = cellCenter(row, col, metrics);
-        const startY = metrics.offsetY - metrics.cell * (BOARD_SIZE - row + 0.85);
+        const startY = metrics.boardY - metrics.cell * (BOARD_SIZE - row + 0.85);
         node.x = target.x;
         node.y = startY;
         node.scale.set(0.82, 1.16);
@@ -343,316 +308,240 @@
   async function animateMatch(cascade: PlaybackCascade, generation: number, duration: number) {
     renderBoard(cascade.boardBefore);
     if (!app) return;
-
     const metrics = layout();
-    const nodes = cascade.removedCells
-      .map((position) => symbolNodes.get(positionKey(position)))
-      .filter((node): node is Container => Boolean(node));
-    const { layer, impacts } = createImpactLayer(cascade.removedCells, metrics);
+    const { layer, impacts } = createImpactLayer(cascade.removed, metrics);
     app.stage.addChild(layer);
 
-    try {
-      await tween(duration, generation, (progress) => {
-        const punch = Math.sin(progress * Math.PI);
-        for (const [index, node] of nodes.entries()) {
-          node.scale.set(1 + punch * 0.16);
-          node.rotation = Math.sin(progress * Math.PI * 2 + index * 0.7) * 0.018 * punch;
-          node.alpha = 0.94 + punch * 0.06;
-        }
-        for (const impact of impacts) {
-          const delayed = Math.max(0, Math.min(1, progress * 1.15 - impact.index * 0.004));
-          impact.node.scale.set(0.45 + delayed * 1.05);
-          impact.node.alpha = Math.sin(delayed * Math.PI) * 0.9;
-          impact.node.rotation = delayed * (impact.index % 2 === 0 ? 0.25 : -0.25);
-        }
-      });
-    } finally {
-      layer.removeFromParent();
-      layer.destroy({ children: true });
-      for (const node of nodes) {
-        node.scale.set(1);
-        node.rotation = 0;
-        node.alpha = 1;
+    await tween(duration, generation, (progress) => {
+      const pulse = Math.sin(progress * Math.PI);
+      for (const impact of impacts) {
+        const phase = Math.max(0, Math.min(1, progress * 1.12 - impact.index * 0.012));
+        impact.node.alpha = Math.sin(phase * Math.PI) * 0.96;
+        impact.node.scale.set(0.5 + phase * 0.85);
+        impact.node.rotation = phase * 0.12 * (impact.index % 2 === 0 ? 1 : -1);
       }
-    }
+      for (const position of cascade.removed) {
+        const node = symbolNodes.get(positionKey(position));
+        if (!node) continue;
+        node.scale.set(1 + pulse * 0.14);
+        node.rotation = pulse * 0.025 * (position.col % 2 === 0 ? -1 : 1);
+      }
+    });
+
+    layer.destroy({ children: true });
+    app.render();
   }
 
   async function animateExplosion(cascade: PlaybackCascade, generation: number, duration: number) {
     if (!app) return;
     const metrics = layout();
-    const nodes = cascade.removedCells
-      .map((position) => symbolNodes.get(positionKey(position)))
-      .filter((node): node is Container => Boolean(node));
-    const { layer, impacts } = createImpactLayer(cascade.removedCells, metrics, REACTOR_ORANGE, PLASMA_PURPLE);
-    const shakeStrength = Math.min(5.5, 1.5 + cascade.removedCells.length * 0.12);
+    const { layer, impacts } = createImpactLayer(cascade.removed, metrics, 0xff8a2c, PLASMA_PURPLE);
     app.stage.addChild(layer);
 
-    try {
-      await tween(duration, generation, (progress) => {
-        const eased = easeOutCubic(progress);
-        const burst = Math.sin(progress * Math.PI);
-        for (const [index, node] of nodes.entries()) {
-          node.alpha = 1 - eased;
-          node.scale.set(Math.max(0.06, 1 + burst * 0.24 - eased * 0.94));
-          node.rotation = (index % 2 === 0 ? 1 : -1) * eased * 0.18;
-        }
-        for (const impact of impacts) {
-          impact.node.alpha = (1 - eased) * 0.95;
-          impact.node.scale.set(0.42 + eased * 2.05);
-          impact.node.rotation = eased * (impact.index % 2 === 0 ? 0.55 : -0.55);
-        }
-        const falloff = 1 - progress;
-        app!.stage.x = Math.sin(progress * Math.PI * 10) * shakeStrength * falloff;
-        app!.stage.y = Math.cos(progress * Math.PI * 13) * shakeStrength * 0.62 * falloff;
-      });
-    } finally {
-      resetStageTransform();
-      layer.removeFromParent();
-      layer.destroy({ children: true });
+    await tween(duration, generation, (progress) => {
+      const fade = 1 - easeOutCubic(progress);
+      const shake = Math.sin(progress * Math.PI * 8) * (1 - progress) * Math.max(0.5, metrics.cell * 0.012);
+      app!.stage.x = shake;
+      app!.stage.y = -shake * 0.55;
+      for (const impact of impacts) {
+        impact.node.alpha = fade;
+        impact.node.scale.set(0.65 + easeOutCubic(progress) * 1.25);
+        impact.node.rotation = progress * 0.28 * (impact.index % 2 === 0 ? 1 : -1);
+      }
+      for (const position of cascade.removed) {
+        const node = symbolNodes.get(positionKey(position));
+        if (!node) continue;
+        node.alpha = fade;
+        node.scale.set(1 + progress * 0.26);
+      }
+    });
+
+    resetStageTransform();
+    layer.destroy({ children: true });
+    app.render();
+  }
+
+  async function animateGravity(cascade: PlaybackCascade, generation: number, duration: number) {
+    if (!app) return;
+    const metrics = layout();
+    const motion = planCascadeMotion(cascade.boardBefore, cascade.boardAfter, cascade.removed);
+    const moves: MoveSpec[] = [];
+
+    for (const move of motion.moves) {
+      const node = symbolNodes.get(positionKey(move.from));
+      if (!node) continue;
+      const from = cellCenter(move.from.row, move.from.col, metrics);
+      const to = cellCenter(move.to.row, move.to.col, metrics);
+      moves.push({ node, fromX: from.x, fromY: from.y, toX: to.x, toY: to.y });
     }
-  }
-
-  async function commitClear(cascade: PlaybackCascade, generation: number, duration: number) {
-    if (generation !== playbackGeneration) return;
-    renderBoard(cascade.boardAfterRemoval);
-    await pause(duration, generation);
-  }
-
-  function moveSpecForPosition(from: Position, to: Position): MoveSpec {
-    const node = symbolNodes.get(positionKey(from));
-    if (!node) throw new Error(`Missing visual survivor at ${from.row}:${from.col}`);
-    const target = cellCenter(to.row, to.col);
-    return { node, fromX: node.x, fromY: node.y, toX: target.x, toY: target.y };
-  }
-
-  async function animateGravityPhase(cascade: PlaybackCascade, generation: number, duration: number) {
-    renderBoard(cascade.boardAfterRemoval);
-    const plan = planCascadeMotion(cascade.boardAfterRemoval, cascade.boardAfterRefill, cascade.gravity);
-    const moves = plan.survivorMoves.map((move) => moveSpecForPosition(move.from, move.to));
 
     await tween(duration, generation, (progress) => {
       const eased = easeOutBack(progress);
-      const landing = Math.max(0, Math.min(1, (progress - 0.72) / 0.28));
-      const impact = Math.sin(landing * Math.PI);
       for (const move of moves) {
+        const landing = Math.max(0, Math.min(1, (progress - 0.72) / 0.28));
+        const impact = Math.sin(landing * Math.PI);
         move.node.x = lerp(move.fromX, move.toX, eased);
         move.node.y = lerp(move.fromY, move.toY, eased);
-        move.node.scale.set(1 + impact * 0.045, 1 - impact * 0.04);
+        move.node.scale.set(1 + impact * 0.065, 1 - impact * 0.045);
       }
     });
-
-    for (const move of moves) move.node.scale.set(1);
-    if (generation === playbackGeneration) renderBoard(plan.boardAfterGravity);
   }
 
-  async function animateRefillPhase(cascade: PlaybackCascade, generation: number, duration: number) {
-    const plan = planCascadeMotion(cascade.boardAfterRemoval, cascade.boardAfterRefill, cascade.gravity);
-    renderBoard(plan.boardAfterGravity);
+  async function animateRefill(cascade: PlaybackCascade, generation: number, duration: number) {
+    if (!app) return;
     const metrics = layout();
-    const moves: Array<MoveSpec & { order: number }> = [];
-    const orderedSpawns = [...plan.spawnPositions].sort((a, b) =>
-      cascade.gravity === 'down' ? a.row - b.row || a.col - b.col : b.row - a.row || a.col - b.col
-    );
+    const motion = planCascadeMotion(cascade.boardBefore, cascade.boardAfter, cascade.removed);
+    const additions: MoveSpec[] = [];
 
-    orderedSpawns.forEach((position, index) => {
-      const symbol = cascade.boardAfterRefill[position.row]?.[position.col];
-      if (!symbol) return;
-      const node = createSymbolNode(symbol, position.row, position.col, metrics);
-      const target = cellCenter(position.row, position.col, metrics);
-      const startY = cascade.gravity === 'down'
-        ? metrics.offsetY - metrics.cell * (1.35 + index / BOARD_SIZE)
-        : metrics.offsetY + metrics.gridSize + metrics.cell * (1.35 + index / BOARD_SIZE);
+    for (const spawn of motion.spawns) {
+      const symbol = cascade.boardAfter[spawn.to.row]?.[spawn.to.col];
+      if (!symbol) continue;
+      const node = createSymbolNode(symbol, spawn.to.row, spawn.to.col, metrics);
+      const target = cellCenter(spawn.to.row, spawn.to.col, metrics);
+      const startY = metrics.boardY - metrics.cell * (spawn.spawnDepth + 1.4);
       node.x = target.x;
       node.y = startY;
-      node.scale.set(0.78, 1.17);
-      node.rotation = (index % 2 === 0 ? -1 : 1) * 0.04;
-      app?.stage.addChild(node);
-      moves.push({ node, order: index, fromX: target.x, fromY: startY, toX: target.x, toY: target.y });
-    });
+      node.alpha = 0.4;
+      node.scale.set(0.78, 1.12);
+      app.stage.addChild(node);
+      additions.push({ node, fromX: target.x, fromY: startY, toX: target.x, toY: target.y });
+    }
 
-    app?.render();
     await tween(duration, generation, (progress) => {
-      for (const move of moves) {
-        const delay = Math.min(0.24, move.order * 0.009);
-        const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay)));
-        const landing = Math.max(0, Math.min(1, (local - 0.72) / 0.28));
+      const eased = easeOutBack(progress);
+      for (const move of additions) {
+        const landing = Math.max(0, Math.min(1, (progress - 0.74) / 0.26));
         const impact = Math.sin(landing * Math.PI);
-        move.node.y = lerp(move.fromY, move.toY, easeOutBack(local));
-        move.node.scale.set(lerp(0.78, 1, local) + impact * 0.075, lerp(1.17, 1, local) - impact * 0.065);
-        move.node.rotation = lerp((move.order % 2 === 0 ? -1 : 1) * 0.04, 0, easeOutCubic(local));
+        move.node.y = lerp(move.fromY, move.toY, eased);
+        move.node.alpha = Math.min(1, 0.4 + progress * 0.75);
+        move.node.scale.set(lerp(0.78, 1, progress) + impact * 0.07, lerp(1.12, 1, progress) - impact * 0.05);
       }
     });
 
-    for (const move of moves) {
-      move.node.scale.set(1);
-      move.node.rotation = 0;
-    }
-    if (generation === playbackGeneration) renderBoard(cascade.boardAfterRefill);
+    if (generation === playbackGeneration) renderBoard(cascade.boardAfter);
   }
 
-  async function animateChainPhase(generation: number, duration: number, chain: number) {
+  async function animateChain(cascade: PlaybackCascade, generation: number, duration: number) {
     if (!app) return;
-    const profile = getChainVfxProfile(chain);
-    const nodes = [...symbolNodes.values()];
-    const shake = profile.chaosTransition ? 4 : Math.max(0.5, (chain - 1) * 0.35);
+    const profile = getChainVfxProfile(cascade.chainIndex);
+    const metrics = layout();
+    const layer = new Container();
+    const positions = cascade.removed.length > 0 ? cascade.removed : [{ row: 3, col: 3 }];
+    const { impacts } = createImpactLayer(positions, metrics, profile.primaryColor, profile.secondaryColor);
+    for (const impact of impacts) layer.addChild(impact.node);
+    app.stage.addChild(layer);
+
+    await tween(duration, generation, (progress) => {
+      const pulse = Math.sin(progress * Math.PI);
+      for (const impact of impacts) {
+        const stagger = Math.max(0, Math.min(1, progress * 1.25 - impact.index * 0.018));
+        impact.node.alpha = Math.sin(stagger * Math.PI) * 0.72;
+        impact.node.scale.set(0.8 + stagger * (0.65 + profile.intensity * 0.28));
+      }
+      app!.stage.scale.set(1 + pulse * 0.0025 * profile.intensity);
+    });
+
+    app.stage.scale.set(1);
+    layer.destroy({ children: true });
+    app.render();
+  }
+
+  async function play(sequence: PlaybackSequence, options: PlaybackOptions = {}) {
+    if (!app || playing) return;
+    const generation = ++playbackGeneration;
+    playing = true;
+    const controller = new AnimationController({
+      motionScale: options.motionScale,
+      timings: options.timings,
+      onStep: options.onStep
+    });
 
     try {
-      await tween(duration, generation, (progress) => {
-        const wave = profile.chaosTransition
-          ? Math.pow(Math.sin(progress * Math.PI * 2), 2)
-          : Math.sin(progress * Math.PI);
-        const pulse = 1 + (profile.pulseScale - 1) * wave;
-        for (const [index, node] of nodes.entries()) {
-          const ripple = Math.sin(progress * Math.PI * 2 + index * 0.24) * 0.012 * wave;
-          node.scale.set(pulse + ripple);
-          node.alpha = Math.min(1, 0.9 + profile.glowAlpha * 0.1 * wave);
-          node.rotation = ripple * (profile.chaosTransition ? 2.2 : 0.8);
-        }
-        const falloff = Math.sin(progress * Math.PI);
-        app!.stage.x = Math.sin(progress * Math.PI * 8) * shake * falloff;
-        app!.stage.y = profile.chaosTransition ? Math.cos(progress * Math.PI * 11) * shake * 0.45 * falloff : 0;
+      await controller.run(sequence, {
+        initialDrop: (context: AnimationStepContext) =>
+          animateInitialDrop(sequence.initialBoard, generation, context.duration),
+        matchGlow: (cascade: PlaybackCascade, context: AnimationStepContext) =>
+          animateMatch(cascade, generation, context.duration),
+        explosion: (cascade: PlaybackCascade, context: AnimationStepContext) =>
+          animateExplosion(cascade, generation, context.duration),
+        clear: async (cascade: PlaybackCascade) => {
+          if (generation === playbackGeneration) renderBoard(cascade.boardBefore);
+        },
+        gravity: (cascade: PlaybackCascade, context: AnimationStepContext) =>
+          animateGravity(cascade, generation, context.duration),
+        refill: (cascade: PlaybackCascade, context: AnimationStepContext) =>
+          animateRefill(cascade, generation, context.duration),
+        chainUpdate: (cascade: PlaybackCascade, context: AnimationStepContext) =>
+          animateChain(cascade, generation, context.duration)
       });
+      if (generation === playbackGeneration) renderBoard(sequence.finalBoard);
     } finally {
-      resetStageTransform();
-      for (const node of nodes) {
-        node.scale.set(1);
-        node.alpha = 1;
-        node.rotation = 0;
-      }
-      app?.render();
+      playing = false;
     }
   }
 
-  async function pause(duration: number, generation: number) {
-    await tween(duration, generation, () => undefined);
+  export function playSequence(sequence: PlaybackSequence, options: PlaybackOptions = {}) {
+    return play(sequence, options);
   }
 
-  function cascadeFrom(context: AnimationStepContext): PlaybackCascade {
-    if (!context.cascade) throw new Error('Cascade animation phase requires cascade data');
-    return context.cascade;
-  }
-
-  export function showBoard(board: Board): void {
+  export function setBoard(board: Board) {
     playbackGeneration += 1;
     playing = false;
     renderBoard(board);
   }
 
-  export async function playSequence(sequence: PlaybackSequence, options: PlaybackOptions = {}): Promise<void> {
-    if (!app) throw new Error('Board renderer is not ready');
-    const generation = ++playbackGeneration;
-    playing = true;
-    const controller = new AnimationController({
-      drop: async (context) => animateInitialDrop(
-        context.sequence.initialBoard,
-        generation,
-        context.timings.initialDrop * context.motionScale
-      ),
-      match: async (context) => animateMatch(
-        cascadeFrom(context),
-        generation,
-        context.timings.matchGlow * context.motionScale
-      ),
-      explode: async (context) => animateExplosion(
-        cascadeFrom(context),
-        generation,
-        context.timings.explosion * context.motionScale
-      ),
-      clear: async (context) => commitClear(
-        cascadeFrom(context),
-        generation,
-        context.timings.clear * context.motionScale
-      ),
-      gravity: async (context) => animateGravityPhase(
-        cascadeFrom(context),
-        generation,
-        context.timings.gravity * context.motionScale
-      ),
-      refill: async (context) => animateRefillPhase(
-        cascadeFrom(context),
-        generation,
-        context.timings.refill * context.motionScale
-      ),
-      chain: async (context) => animateChainPhase(
-        generation,
-        context.timings.chainUpdate * context.motionScale,
-        context.chain ?? 1
-      ),
-      pause: async (durationMs) => pause(durationMs, generation)
-    });
-
-    try {
-      await controller.play(sequence, {
-        motionScale: Math.max(0, options.motionScale ?? 1),
-        hooks: options.hooks,
-        isCancelled: () => disposed || generation !== playbackGeneration
-      });
-    } finally {
-      resetStageTransform();
-      if (generation === playbackGeneration) {
-        playing = false;
-        if (currentBoard) renderBoard(currentBoard);
-      }
-    }
-  }
-
   onMount(() => {
-    let cancelled = false;
-    const boot = async () => {
-      assertBoard(initialBoard, 'initialBoard');
-      const instance = new Application();
-      await instance.init({
+    disposed = false;
+    const pixi = new Application();
+    app = pixi;
+
+    const setup = async () => {
+      await pixi.init({
         backgroundAlpha: 0,
         antialias: true,
         autoDensity: true,
-        autoStart: false,
         resolution: Math.min(window.devicePixelRatio || 1, 2)
       });
-      if (cancelled) {
-        instance.destroy({ removeView: true }, { children: true });
+      if (disposed) {
+        pixi.destroy(true, { children: true });
         return;
       }
+      host.appendChild(pixi.canvas);
+      uploadedSheetTexture = await Assets.load(UPLOADED_SYMBOL_SHEET);
+      await loadUploadedBoardTexture();
+      if (disposed) return;
 
-      uploadedSheetTexture = await Assets.load<Texture>(UPLOADED_SYMBOL_SHEET);
-      if (cancelled) {
-        instance.destroy({ removeView: true }, { children: true });
-        return;
-      }
-
-      app = instance;
-      currentBoard = cloneBoard(initialBoard);
-      host.appendChild(instance.canvas);
-      instance.canvas.setAttribute('aria-label', 'CHAOS REELS 7 by 7 outcome playback board');
-      instance.canvas.setAttribute('role', 'img');
-
-      const resize = () => {
-        if (!app) return;
-        const rect = host.getBoundingClientRect();
-        viewportWidth = Math.max(1, Math.floor(rect.width));
-        viewportHeight = Math.max(1, Math.floor(rect.height));
+      resizeObserver = new ResizeObserver((entries) => {
+        const rect = entries[0]?.contentRect;
+        if (!rect || !app) return;
+        viewportWidth = Math.max(1, rect.width);
+        viewportHeight = Math.max(1, rect.height);
         app.renderer.resize(viewportWidth, viewportHeight);
-        if (!playing && currentBoard) renderBoard(currentBoard);
-      };
-
-      resizeObserver = new ResizeObserver(resize);
+        if (currentBoard) renderBoard(currentBoard);
+      });
       resizeObserver.observe(host);
-      resize();
-      requestAnimationFrame(resize);
+      const rect = host.getBoundingClientRect();
+      viewportWidth = Math.max(1, rect.width);
+      viewportHeight = Math.max(1, rect.height);
+      pixi.renderer.resize(viewportWidth, viewportHeight);
+      renderBoard(initialBoard);
     };
 
-    void boot();
+    void setup();
 
     return () => {
-      cancelled = true;
       disposed = true;
       playbackGeneration += 1;
       resizeObserver?.disconnect();
       resizeObserver = null;
-      clearStage();
       destroySymbolTextures();
-      destroyBoardTexture();
       uploadedSheetTexture = null;
-      app?.destroy({ removeView: true }, { children: true });
+      uploadedBoardTexture = null;
+      if (uploadedBoardObjectUrl) {
+        URL.revokeObjectURL(uploadedBoardObjectUrl);
+        uploadedBoardObjectUrl = null;
+      }
+      pixi.destroy(true, { children: true });
       app = null;
     };
   });
@@ -661,6 +550,16 @@
 <div class="board-stage" bind:this={host}></div>
 
 <style>
-  .board-stage { width: 100%; height: 100%; min-height: 0; overflow: hidden; }
-  .board-stage :global(canvas) { display: block; width: 100%; height: 100%; }
+  .board-stage {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .board-stage :global(canvas) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
 </style>
