@@ -49,7 +49,7 @@
     rgsUrl: 'https://mock.rgs.local'
   };
 
-  const TURBO_MOTION_SCALE = 0.18;
+  const TURBO_MOTION_SCALE = 0.42;
 
   let hud: HudState = {
     balance: 0,

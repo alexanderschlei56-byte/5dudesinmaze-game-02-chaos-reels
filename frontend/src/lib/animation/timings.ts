@@ -17,14 +17,14 @@ export type AnimationTimings = {
  * The renderer only visualizes an already-resolved deterministic server outcome.
  */
 export const DEFAULT_ANIMATION_TIMINGS: Readonly<AnimationTimings> = Object.freeze({
-  initialDrop: 285,
-  matchGlow: 145,
-  explosion: 190,
+  initialDrop: 420,
+  matchGlow: 220,
+  explosion: 280,
   clear: 0,
-  gravity: 205,
-  refill: 235,
-  chainUpdate: 125,
-  betweenCascades: 65
+  gravity: 310,
+  refill: 360,
+  chainUpdate: 180,
+  betweenCascades: 110
 });
 
 export function resolveAnimationTimings(

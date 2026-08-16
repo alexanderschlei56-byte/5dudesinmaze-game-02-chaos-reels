@@ -29,7 +29,7 @@
   const PLASMA_PURPLE = 0xb14cff;
   const REACTOR_ORANGE = 0xff7a2f;
   const GOLD = 0xffd66b;
-  const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp';
+  const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp?v=584068bd';
   const UPLOADED_SYMBOL_FRAMES: Record<SymbolId, { col: number; row: number }> = {
     chaos: { col: 0, row: 0 },
     bomb: { col: 1, row: 0 },
