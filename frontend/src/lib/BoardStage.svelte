@@ -136,7 +136,53 @@
         return (await response.text()).trim();
       })
     );
-    uploadedBoardTexture = (await Assets.load(`data:image/webp;base64,${parts.join('')}`)) as Texture;
+
+    const bytes = decodeBoardArtworkParts(parts);
+    const payload = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const objectUrl = URL.createObjectURL(new Blob([payload], { type: 'image/webp' }));
+    try {
+      uploadedBoardTexture = (await Assets.load(objectUrl)) as Texture;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  function decodeBase64Part(base64: string): Uint8Array {
+    let normalized = base64.replace(/=+$/g, '');
+    if (normalized.length % 4 === 1) normalized = normalized.slice(0, -1);
+    normalized += '='.repeat((4 - (normalized.length % 4)) % 4);
+    const binary = atob(normalized);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
+  }
+
+  function concatBytes(chunks: Uint8Array[]): Uint8Array {
+    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const bytes = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return bytes;
+  }
+
+  function trimWebpPayload(bytes: Uint8Array): Uint8Array {
+    const header = new TextDecoder('ascii').decode(bytes.slice(0, 12));
+    if (!header.startsWith('RIFF') || !header.endsWith('WEBP') || bytes.length < 12) return bytes;
+
+    const declaredLength = new DataView(bytes.buffer, bytes.byteOffset + 4, 4).getUint32(0, true) + 8;
+    if (declaredLength > 12 && declaredLength <= bytes.length) return bytes.slice(0, declaredLength);
+    return bytes;
+  }
+
+  function decodeBoardArtworkParts(parts: string[]): Uint8Array {
+    const hasPartPadding = parts.slice(0, -1).some((part) => part.endsWith('='));
+    if (!hasPartPadding) return decodeBase64Part(parts.join(''));
+    return trimWebpPayload(concatBytes(parts.map(decodeBase64Part)));
   }
 
   function createSymbolNode(symbol: SymbolId, row: number, col: number, metrics = layout()): Container {
@@ -264,9 +310,16 @@
     await pause(duration, generation);
   }
 
-  function moveSpecForPosition(from: Position, to: Position): MoveSpec {
-    const node = symbolNodes.get(positionKey(from));
-    if (!node) throw new Error(`Missing visual survivor at ${from.row}:${from.col}`);
+  function moveSpecForPosition(from: Position, to: Position, sourceBoard: Board): MoveSpec {
+    const key = positionKey(from);
+    let node = symbolNodes.get(key);
+    if (!node) {
+      const symbol = sourceBoard[from.row]?.[from.col];
+      if (!symbol) throw new Error(`Missing visual survivor at ${from.row}:${from.col}`);
+      node = createSymbolNode(symbol, from.row, from.col);
+      symbolNodes.set(key, node);
+      app?.stage.addChild(node);
+    }
     const target = cellCenter(to.row, to.col);
     return { node, fromX: node.x, fromY: node.y, toX: target.x, toY: target.y };
   }
@@ -274,7 +327,7 @@
   async function animateGravityPhase(cascade: PlaybackCascade, generation: number, duration: number) {
     renderBoard(cascade.boardAfterRemoval);
     const plan = planCascadeMotion(cascade.boardAfterRemoval, cascade.boardAfterRefill, cascade.gravity);
-    const moves = plan.survivorMoves.map((move) => moveSpecForPosition(move.from, move.to));
+    const moves = plan.survivorMoves.map((move) => moveSpecForPosition(move.from, move.to, cascade.boardAfterRemoval));
     await tween(duration, generation, (progress) => {
       const eased = easeOutCubic(progress);
       for (const move of moves) {
