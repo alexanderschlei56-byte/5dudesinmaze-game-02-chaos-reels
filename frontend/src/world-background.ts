@@ -1,14 +1,19 @@
-const WORLD_BG_DATA = '/assets/backgrounds/chaos-world.b64?v=789b3aef';
+const WORLD_BG_PARTS = Array.from(
+  { length: 5 },
+  (_, index) => `/assets/backgrounds/world-hq/part${String(index).padStart(2, '0')}.b64?v=hq-avif-1`
+);
 
-void fetch(WORLD_BG_DATA)
-  .then((response) => {
-    if (!response.ok) throw new Error(`Failed to load world background (${response.status})`);
-    return response.text();
+void Promise.all(
+  WORLD_BG_PARTS.map(async (url) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Failed to load world background part (${response.status})`);
+    return (await response.text()).trim();
   })
-  .then((base64) => {
+)
+  .then((parts) => {
     document.documentElement.style.setProperty(
       '--chaos-world-image',
-      `url("data:image/jpeg;base64,${base64.trim()}")`
+      `url("data:image/avif;base64,${parts.join('')}")`
     );
   })
   .catch((error) => console.error('Unable to load CHAOS REELS world background', error));
