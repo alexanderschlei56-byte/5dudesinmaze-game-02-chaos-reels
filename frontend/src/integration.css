@@ -139,3 +139,40 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+
+/* Desktop visual review tuning v1 */
+@media (min-width: 900px) and (min-height: 600px) {
+  .game-shell {
+    grid-template-rows: auto auto minmax(0, 1fr) 112px;
+  }
+
+  .meter-panel {
+    padding-bottom: 2px;
+    transform: translateY(-4px);
+  }
+
+  .playfield {
+    --board-size: min(calc(100dvh - 252px), 72vw, 880px);
+    align-items: start;
+    margin-top: -18px;
+    padding: 0 0 18px;
+  }
+
+  .hud {
+    min-height: 112px;
+    padding: 12px 4px 8px;
+  }
+}
+
+@media (min-width: 1500px) and (min-height: 800px) {
+  .playfield {
+    --board-size: min(calc(100dvh - 270px), 68vw, 900px);
+    margin-top: -22px;
+    padding-bottom: 22px;
+  }
+
+  .hud {
+    min-height: 116px;
+  }
+}
