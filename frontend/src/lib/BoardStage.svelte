@@ -177,7 +177,7 @@
     const node = new Container();
     const sprite = new Sprite(getSymbolTexture(symbol));
     const nativeSize = Math.max(sprite.texture.frame.width, sprite.texture.frame.height, 1);
-    const targetSize = metrics.cell * 1.08;
+    const targetSize = metrics.cell * 1.22;
     sprite.anchor.set(0.5);
     sprite.scale.set(targetSize / nativeSize);
     node.x = center.x;
