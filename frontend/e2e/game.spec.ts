@@ -57,8 +57,10 @@ test('production shell stays readable and usable across browser/device projects'
   await expect(info).toContainText('at least 5 identical symbols');
 
   await info.getByRole('button', { name: 'PAYS' }).click();
-  await expect(info.locator('.paytable')).toBeVisible();
-  await expect(info.locator('.paytable')).toContainText('Comet');
+  await expect(info.locator('.cluster-paytable')).toBeVisible();
+  await expect(info.locator('.cluster-paytable')).toContainText('Comet');
+  await expect(info.locator('.scatter-paytable')).toContainText('Free Spins');
+  await expect(info.locator('.scatter-paytable')).toContainText('3');
 
   await info.getByRole('button', { name: 'SETTINGS' }).click();
   await expect(info.locator('.settings-actions')).toBeVisible();

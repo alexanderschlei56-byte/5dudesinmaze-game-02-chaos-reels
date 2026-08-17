@@ -3,6 +3,7 @@ import {
   resolveChaosCoreVfx,
   resolveChaosEventVfx,
   resolveChaosRunVfx,
+  resolveFreeSpinsVfx,
   type FeatureVfxProfile
 } from './animation/featureVfx';
 import { withFeatureSpatialProfile } from './animation/featureSpatial';
@@ -52,7 +53,8 @@ const ALLOWED_TRANSITIONS: Record<PresentationState, readonly PresentationState[
   explosion: ['cascade'],
   cascade: ['chain_update'],
   chain_update: ['match', 'chaos_ready', 'settle'],
-  chaos_ready: ['chaos_event', 'chaos_core', 'chaos_run', 'settle'],
+  chaos_ready: ['free_spins', 'chaos_event', 'chaos_core', 'chaos_run', 'settle'],
+  free_spins: ['chaos_event', 'chaos_core', 'chaos_run', 'settle'],
   chaos_event: ['chaos_core', 'chaos_run', 'settle'],
   chaos_core: ['chaos_run', 'settle'],
   chaos_run: ['settle'],
@@ -200,12 +202,30 @@ export class SpinPresentationMachine {
       await delay(90 * motionScale);
       await this.playBase(outcome, motionScale);
 
-      const hasFeature = Boolean(outcome.chaosEvent || outcome.chaosCore || outcome.chaosRun);
+      const hasFeature = Boolean(outcome.freeSpins || outcome.chaosEvent || outcome.chaosCore || outcome.chaosRun);
       if (hasFeature) {
         this.transition('chaos_ready');
-        this.patch({ featureLabel: 'CHAOS READY', chain: 0, featureVfx: null });
+        this.patch({ featureLabel: outcome.freeSpins ? 'FREE SPINS' : 'CHAOS READY', chain: 0, featureVfx: null });
         this.emitAudio([{ id: 'chaos_ready' }]);
         await delay(180 * motionScale);
+      }
+
+      if (outcome.freeSpins) {
+        this.transition('free_spins');
+        for (const round of outcome.freeSpins.rounds) {
+          const featureVfx = withFeatureSpatialProfile(
+            resolveFreeSpinsVfx(round.spin, round.spinsRemaining),
+            round.sequence
+          );
+          this.patch({
+            featureLabel: `FREE SPINS · ${round.spin} · ${round.spinsRemaining} LEFT`,
+            featureVfx
+          });
+          this.emitAudio([cueForFeature(featureVfx)]);
+          await this.board.playSequence(round.sequence, { motionScale });
+          this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter, featureVfx: null });
+          await delay(80 * motionScale);
+        }
       }
 
       if (outcome.chaosEvent) {

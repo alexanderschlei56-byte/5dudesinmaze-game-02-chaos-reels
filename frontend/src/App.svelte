@@ -20,7 +20,16 @@
   import { StakeGameSession } from './lib/stakeSession';
   import type { PresentationSnapshot, BoardPlaybackPort } from './lib/stateMachine';
   import { SpinPresentationMachine } from './lib/stateMachine';
-  import { BOARD_LABEL, CHAIN_MULTIPLIERS, CLUSTER_BUCKET_LABELS, GAME_RTP, MAX_WIN, PAYTABLE, RULES } from './lib/gameInfo';
+  import {
+    BOARD_LABEL,
+    CHAIN_MULTIPLIERS,
+    CLUSTER_BUCKET_LABELS,
+    GAME_RTP,
+    MAX_WIN,
+    PAYTABLE,
+    RULES,
+    SCATTER_PAYTABLE
+  } from './lib/gameInfo';
   import type { HudState } from './lib/types';
 
   type BoardStageApi = BoardPlaybackPort & {
@@ -362,11 +371,22 @@
         {:else if infoTab === 'paytable'}
           <p class="muted-copy">Pays shown are bet multipliers for connected clusters before current-cascade chain/special multipliers.</p>
           <div class="paytable-wrap">
-            <table class="paytable">
+            <table class="paytable cluster-paytable">
               <thead><tr><th>Symbol</th>{#each CLUSTER_BUCKET_LABELS as bucket}<th>{bucket}</th>{/each}</tr></thead>
               <tbody>
                 {#each PAYTABLE as row}
                   <tr><th>{row.symbol}</th>{#each row.pays as pay}<td>{pay.toFixed(2)}×</td>{/each}</tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          <p class="muted-copy">Scatter pays are counted anywhere on the 7 reels and also trigger Free Spins.</p>
+          <div class="paytable-wrap">
+            <table class="paytable scatter-paytable">
+              <thead><tr><th>Scatter</th><th>Pay</th><th>Free Spins</th></tr></thead>
+              <tbody>
+                {#each SCATTER_PAYTABLE as row}
+                  <tr><th>{row.count}</th><td>{row.pay.toFixed(2)}×</td><td>{row.freeSpins}</td></tr>
                 {/each}
               </tbody>
             </table>

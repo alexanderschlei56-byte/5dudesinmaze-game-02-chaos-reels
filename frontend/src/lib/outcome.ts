@@ -10,7 +10,8 @@ export const SYMBOL_IDS = [
   'wild',
   'bomb',
   'chaos',
-  'multiplier'
+  'multiplier',
+  'scatter'
 ] as const;
 
 export const PLAYBACK_MULTIPLIER_VALUES = [2, 3, 5, 10, 25] as const;
@@ -78,6 +79,16 @@ export function assertBoard(board: Board, label = 'board'): void {
       if (cell !== null && !SYMBOL_IDS.includes(cell as SymbolId)) {
         throw new Error(`${label}[${row}][${col}] has an unknown symbol: ${String(cell)}`);
       }
+    }
+  }
+
+  for (let col = 0; col < 7; col += 1) {
+    let scatterCount = 0;
+    for (let row = 0; row < 7; row += 1) {
+      if (board[row]?.[col] === 'scatter') scatterCount += 1;
+    }
+    if (scatterCount > 1) {
+      throw new Error(`${label} reel ${col + 1} contains more than one scatter symbol`);
     }
   }
 }

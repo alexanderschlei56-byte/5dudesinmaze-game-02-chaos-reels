@@ -9,6 +9,7 @@ export const PRESENTATION_STATES = [
   'cascade',
   'chain_update',
   'chaos_ready',
+  'free_spins',
   'chaos_event',
   'chaos_core',
   'chaos_run',
@@ -42,9 +43,19 @@ export type ChaosRunRoundPresentation = FeaturePresentation & {
   livesAfter: number;
 };
 
+export type FreeSpinRoundPresentation = FeaturePresentation & {
+  spin: number;
+  spinsRemaining: number;
+};
+
 export type ChaosRunPresentation = {
   id: string;
   rounds: ChaosRunRoundPresentation[];
+};
+
+export type FreeSpinsPresentation = {
+  id: string;
+  rounds: FreeSpinRoundPresentation[];
 };
 
 export type ReplayAuditMetadata = {
@@ -66,6 +77,7 @@ export type ReplayMetadata = {
 export type SpinPresentationOutcome = {
   id: string;
   base: PresentationSegment;
+  freeSpins?: FreeSpinsPresentation;
   chaosEvent?: FeaturePresentation;
   chaosCore?: FeaturePresentation;
   chaosRun?: ChaosRunPresentation;
@@ -124,6 +136,18 @@ export function assertSpinPresentationOutcome(outcome: SpinPresentationOutcome):
     assertEnergy(meta.chaosEnergyAfter, `${outcome.id}.base.cascades[${index}].chaosEnergyAfter`);
     previousWin = meta.winAfter;
   });
+
+  if (outcome.freeSpins) {
+    for (const [index, round] of outcome.freeSpins.rounds.entries()) {
+      assertFeature(round, `${outcome.id}.freeSpins.rounds[${index}]`);
+      if (!Number.isInteger(round.spin) || round.spin < 1) throw new Error('Free Spins spin must be positive');
+      if (!Number.isInteger(round.spinsRemaining) || round.spinsRemaining < 0) {
+        throw new Error('Free Spins spinsRemaining must be a non-negative integer');
+      }
+      if (round.winAfter < previousWin) throw new Error(`${outcome.id}.freeSpins win regressed`);
+      previousWin = round.winAfter;
+    }
+  }
 
   if (outcome.chaosEvent) {
     assertFeature(outcome.chaosEvent, `${outcome.id}.chaosEvent`);

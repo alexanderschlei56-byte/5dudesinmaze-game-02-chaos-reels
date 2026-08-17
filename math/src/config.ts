@@ -20,6 +20,7 @@ export const SYMBOL_WEIGHTS: Readonly<Record<SymbolId, number>> = {
   bomb: 20,
   chaos: 15,
   multiplier: 15,
+  scatter: 0,
 };
 
 export const SYMBOL_WEIGHT_TOTAL = Object.values(SYMBOL_WEIGHTS).reduce(
@@ -42,6 +43,16 @@ export const MULTIPLIER_WEIGHT_TOTAL = Object.values(MULTIPLIER_WEIGHTS).reduce(
   (sum, weight) => sum + weight,
   0,
 );
+
+export const SCATTER_TRIGGER_COUNT = 3;
+export const SCATTER_MAX_PER_REEL = 1;
+export const SCATTER_PAYTABLE: Readonly<Record<number, { pay: number; freeSpins: number }>> = {
+  3: { pay: 2, freeSpins: 8 },
+  4: { pay: 10, freeSpins: 10 },
+  5: { pay: 50, freeSpins: 12 },
+  6: { pay: 200, freeSpins: 15 },
+  7: { pay: 1000, freeSpins: 20 },
+};
 
 export const PAYTABLE_BUCKETS = [5, 6, 7, 8, 9, 10, 12, 15, 20] as const;
 

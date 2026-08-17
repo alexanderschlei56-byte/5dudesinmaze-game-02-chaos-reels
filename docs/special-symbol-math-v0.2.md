@@ -20,8 +20,11 @@ Total weight remains 1000:
 - Bomb 20
 - Chaos 15
 - Multiplier 15
+- Scatter 0
 
 Wild is only **0.3%** of symbol draws in v0.2. Early calibration showed that the original 3% Wild prototype produced excessive connectivity and pushed RTP far above target.
+
+Scatter is defined as a dedicated Free Spins trigger symbol but remains weighted at 0 in the v0.2/v0.3 base-spin calibration until the Free Spins RTP layer is simulated and verified.
 
 ## Wild resolution
 
@@ -58,6 +61,22 @@ Value distribution:
 - 25×: 1%
 
 If multiple Multiplier symbols are hit by the same cascade, their values multiply together. The resulting special multiplier applies only to the current cascade. The global 10,000× Max Win cap still applies to the complete spin.
+
+## Scatter resolution
+
+Scatter is independent from cluster wins and Multiplier symbols.
+
+- Scatters can appear on any reel/column.
+- A reel/column can contain at most one Scatter.
+- 3 or more Scatters pay from the Scatter paytable and trigger Free Spins.
+
+Development Scatter paytable:
+
+- 3 Scatters: 2× and 8 Free Spins
+- 4 Scatters: 10× and 10 Free Spins
+- 5 Scatters: 50× and 12 Free Spins
+- 6 Scatters: 200× and 15 Free Spins
+- 7 Scatters: 1000× and 20 Free Spins
 
 ## Reference calibration
 

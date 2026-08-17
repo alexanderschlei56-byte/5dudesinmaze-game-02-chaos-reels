@@ -14,6 +14,7 @@ import {
   assertSpinPresentationOutcome,
   type ChaosRunRoundPresentation,
   type FeaturePresentation,
+  type FreeSpinRoundPresentation,
   type ReplayAuditMetadata,
   type SpinPresentationOutcome
 } from './presentation';
@@ -41,7 +42,7 @@ type SpinStartEvent = EventBase & {
   audit?: ReplayAuditMetadata;
 };
 
-type CascadeSource = 'base' | 'chaos_event' | 'chaos_core' | 'chaos_run';
+type CascadeSource = 'base' | 'chaos_event' | 'chaos_core' | 'chaos_run' | 'free_spins';
 
 type CascadeEvent = EventBase & {
   type: 'cascade';
@@ -58,7 +59,7 @@ type CascadeEvent = EventBase & {
   chaosEnergyAfter: number;
 };
 
-type FeaturePhase = 'chaos_event' | 'chaos_core' | 'chaos_run_round';
+type FeaturePhase = 'chaos_event' | 'chaos_core' | 'chaos_run_round' | 'free_spins_round';
 
 type FeatureStartEvent = EventBase & {
   type: 'feature_start';
@@ -69,6 +70,8 @@ type FeatureStartEvent = EventBase & {
   round?: number;
   level?: number;
   livesAfter?: number;
+  spin?: number;
+  spinsRemaining?: number;
 };
 
 type FeatureEndEvent = EventBase & {
@@ -199,7 +202,7 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
 
   if (type === 'cascade') {
     const source = stringField(record, 'source', label) as CascadeSource;
-    if (!['base', 'chaos_event', 'chaos_core', 'chaos_run'].includes(source)) {
+    if (!['base', 'chaos_event', 'chaos_core', 'chaos_run', 'free_spins'].includes(source)) {
       throw new Error(`${label}.source is unsupported`);
     }
     const gravity = stringField(record, 'gravity', label) as GravityDirection;
@@ -230,7 +233,7 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
 
   if (type === 'feature_start') {
     const phase = stringField(record, 'phase', label) as FeaturePhase;
-    if (!['chaos_event', 'chaos_core', 'chaos_run_round'].includes(phase)) throw new Error(`${label}.phase is unsupported`);
+    if (!['chaos_event', 'chaos_core', 'chaos_run_round', 'free_spins_round'].includes(phase)) throw new Error(`${label}.phase is unsupported`);
     const base: FeatureStartEvent = {
       index,
       type: 'feature_start',
@@ -246,12 +249,18 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
       if (round < 1 || level < 0 || livesAfter < 0 || livesAfter > 3) throw new Error(`${label} has invalid CHAOS RUN metadata`);
       return { ...base, round, level, livesAfter };
     }
+    if (phase === 'free_spins_round') {
+      const spin = integerField(record, 'spin', label);
+      const spinsRemaining = integerField(record, 'spinsRemaining', label);
+      if (spin < 1 || spinsRemaining < 0) throw new Error(`${label} has invalid Free Spins metadata`);
+      return { ...base, spin, spinsRemaining };
+    }
     return base;
   }
 
   if (type === 'feature_end') {
     const phase = stringField(record, 'phase', label) as FeaturePhase;
-    if (!['chaos_event', 'chaos_core', 'chaos_run_round'].includes(phase)) throw new Error(`${label}.phase is unsupported`);
+    if (!['chaos_event', 'chaos_core', 'chaos_run_round', 'free_spins_round'].includes(phase)) throw new Error(`${label}.phase is unsupported`);
     const winAfter = numberField(record, 'winAfter', label);
     const chaosEnergyAfter = numberField(record, 'chaosEnergyAfter', label);
     if (winAfter < 0 || chaosEnergyAfter < 0 || chaosEnergyAfter > 100) throw new Error(`${label} has invalid cumulative values`);
@@ -295,6 +304,7 @@ function boardsEqual(left: Board, right: Board): boolean {
 function expectedCascadeSource(phase: FeaturePhase): CascadeSource {
   if (phase === 'chaos_event') return 'chaos_event';
   if (phase === 'chaos_core') return 'chaos_core';
+  if (phase === 'free_spins_round') return 'free_spins';
   return 'chaos_run';
 }
 
@@ -331,6 +341,7 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
   let activeFeature: ActiveFeature | null = null;
   let chaosEvent: FeaturePresentation | undefined;
   let chaosCore: FeaturePresentation | undefined;
+  const freeSpinRounds: FreeSpinRoundPresentation[] = [];
   const chaosRunRounds: ChaosRunRoundPresentation[] = [];
 
   for (const event of events.slice(1, -1)) {
@@ -392,7 +403,7 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
           winAfter: event.winAfter,
           chaosEnergyAfter: event.chaosEnergyAfter
         };
-      } else {
+      } else if (event.phase === 'chaos_run_round') {
         const round = activeFeature.start.round;
         const level = activeFeature.start.level;
         const livesAfter = activeFeature.start.livesAfter;
@@ -406,6 +417,19 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
           round,
           level,
           livesAfter
+        });
+      } else {
+        const spin = activeFeature.start.spin;
+        const spinsRemaining = activeFeature.start.spinsRemaining;
+        if (spin === undefined || spinsRemaining === undefined) throw new Error(`Free Spins phase ${event.id} is missing spin metadata`);
+        freeSpinRounds.push({
+          id: event.id,
+          label: activeFeature.start.label,
+          sequence,
+          winAfter: event.winAfter,
+          chaosEnergyAfter: event.chaosEnergyAfter,
+          spin,
+          spinsRemaining
         });
       }
       activeFeature = null;
@@ -429,6 +453,7 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
   const outcome: SpinPresentationOutcome = {
     id: `${envelope.roundId}:${String(envelope.simulationId)}`,
     base: { sequence: baseSequence, cascades: baseMeta },
+    ...(freeSpinRounds.length > 0 ? { freeSpins: { id: `${envelope.roundId}:free-spins`, rounds: freeSpinRounds } } : {}),
     ...(chaosEvent ? { chaosEvent } : {}),
     ...(chaosCore ? { chaosCore } : {}),
     ...(chaosRunRounds.length > 0 ? { chaosRun: { id: `${envelope.roundId}:chaos-run`, rounds: chaosRunRounds } } : {}),

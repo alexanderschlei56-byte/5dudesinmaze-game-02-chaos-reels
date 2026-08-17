@@ -1,7 +1,7 @@
 export const CHAOS_EVENT_VFX_IDS = ['nuke', 'mutation', 'gravity_flip', 'chaos_swap', 'chain_reactor', 'overcharge'] as const;
 
 export type ChaosEventVfxId = (typeof CHAOS_EVENT_VFX_IDS)[number];
-export type FeatureVfxKind = ChaosEventVfxId | 'chaos_core' | 'chaos_run';
+export type FeatureVfxKind = ChaosEventVfxId | 'chaos_core' | 'chaos_run' | 'free_spins';
 export type FeatureVfxMotion = 'radial' | 'morph' | 'vertical' | 'swap' | 'rings' | 'electric' | 'vortex' | 'level';
 export type FeatureVfxDirection = 'up' | 'down';
 
@@ -51,5 +51,22 @@ export function resolveChaosRunVfx(level: number, livesAfter: number): FeatureVf
     intensity: 0.58 + escalation * 0.42,
     pulseScale: 1.06 + escalation * 0.10,
     durationMs: 260 + Math.round(escalation * 80)
+  };
+}
+
+export function resolveFreeSpinsVfx(spin: number, spinsRemaining: number): FeatureVfxProfile {
+  if (!Number.isInteger(spin) || spin < 1) throw new Error('Free Spins spin must be a positive integer');
+  if (!Number.isInteger(spinsRemaining) || spinsRemaining < 0) {
+    throw new Error('Free Spins spinsRemaining must be a non-negative integer');
+  }
+  return {
+    kind: 'free_spins',
+    label: `FREE SPINS · ${spin}`,
+    motion: 'vortex',
+    primary: '#7cff3b',
+    secondary: '#d7ff5a',
+    intensity: 0.82,
+    pulseScale: 1.12,
+    durationMs: 320
   };
 }
