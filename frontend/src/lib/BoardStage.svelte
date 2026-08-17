@@ -34,6 +34,7 @@
 
   const BOARD_SIZE = 7;
   const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp?v=584068bd';
+  const UPLOADED_SCATTER_SYMBOL = '/assets/symbols/scatter-symbol.png?v=20260817-235346';
   const UPLOADED_BOARD_IMAGE = '/assets/board/chaos-board.png?v=20260817-7x7-transparent';
   const BOARD_CELL_X = [309, 419, 527.5, 635.5, 744.5, 854, 963.5].map((value) => value / 1254);
   const BOARD_CELL_Y = [294.5, 401.5, 508.5, 615, 721.5, 828.5, 933.5].map((value) => value / 1254);
@@ -61,6 +62,7 @@
   let symbolNodes = new Map<string, Container>();
   let symbolTextureCache = new Map<SymbolId, Texture>();
   let uploadedSheetTexture: Texture | null = null;
+  let uploadedScatterTexture: Texture | null = null;
   let uploadedBoardTexture: Texture | null = null;
   let playbackGeneration = 0;
   let playing = false;
@@ -115,6 +117,11 @@
   }
 
   function getSymbolTexture(symbol: SymbolId): Texture {
+    if (symbol === 'multiplier') {
+      if (!uploadedScatterTexture) throw new Error('Uploaded scatter artwork is not loaded');
+      return uploadedScatterTexture;
+    }
+
     const cached = symbolTextureCache.get(symbol);
     if (cached) return cached;
     if (!uploadedSheetTexture) throw new Error('Uploaded symbol artwork is not loaded');
@@ -187,7 +194,7 @@
   }
 
   function renderBoard(board: Board) {
-    if (!app || !uploadedBoardTexture || !uploadedSheetTexture) return;
+    if (!app || !uploadedBoardTexture || !uploadedSheetTexture || !uploadedScatterTexture) return;
     assertBoard(board);
     currentBoard = cloneBoard(board);
     clearStage();
@@ -479,6 +486,7 @@
       instance.canvas.setAttribute('role', 'img');
 
       uploadedSheetTexture = (await Assets.load(UPLOADED_SYMBOL_SHEET)) as Texture;
+      uploadedScatterTexture = (await Assets.load(UPLOADED_SCATTER_SYMBOL)) as Texture;
       await loadUploadedBoardTexture();
       if (cancelled) return;
 
@@ -507,6 +515,7 @@
       clearStage();
       destroySymbolTextures();
       uploadedSheetTexture = null;
+      uploadedScatterTexture = null;
       uploadedBoardTexture = null;
       app?.destroy({ removeView: true }, { children: true });
       app = null;
