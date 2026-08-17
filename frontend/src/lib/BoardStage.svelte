@@ -34,9 +34,9 @@
 
   const BOARD_SIZE = 7;
   const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp?v=584068bd';
-  const UPLOADED_BOARD_IMAGE = '/assets/board/chaos-board.png?v=20260817-060628';
-  const BOARD_CELL_X = [256, 384.5, 506.5, 626.5, 746, 867, 995.5].map((value) => value / 1254);
-  const BOARD_CELL_Y = [252, 366.5, 480, 595.5, 713, 828.5, 941.5].map((value) => value / 1254);
+  const UPLOADED_BOARD_IMAGE = '/assets/board/chaos-board.png?v=20260817-7x7-transparent';
+  const BOARD_CELL_X = [309, 419, 527.5, 635.5, 744.5, 854, 963.5].map((value) => value / 1254);
+  const BOARD_CELL_Y = [294.5, 401.5, 508.5, 615, 721.5, 828.5, 933.5].map((value) => value / 1254);
   const SYMBOL_FRAMES: Record<SymbolId, { col: number; row: number }> = {
     chaos: { col: 0, row: 0 },
     bomb: { col: 1, row: 0 },
