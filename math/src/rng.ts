@@ -38,14 +38,37 @@ export class SeededRng implements RandomSource {
 }
 
 const WEIGHTED_SYMBOLS = Object.entries(SYMBOL_WEIGHTS) as [SymbolId, number][];
+const WEIGHTED_SYMBOLS_WITHOUT_SCATTER = WEIGHTED_SYMBOLS.filter(
+  ([symbol]) => symbol !== "scatter",
+);
+const SYMBOL_WEIGHT_TOTAL_WITHOUT_SCATTER = WEIGHTED_SYMBOLS_WITHOUT_SCATTER.reduce(
+  (sum, [, weight]) => sum + weight,
+  0,
+);
 
-export function drawSymbol(rng: RandomSource): SymbolId {
-  let roll = rng.next() * SYMBOL_WEIGHT_TOTAL;
-  for (const [symbol, weight] of WEIGHTED_SYMBOLS) {
+function drawWeightedSymbol(
+  rng: RandomSource,
+  symbols: readonly [SymbolId, number][],
+  totalWeight: number,
+): SymbolId {
+  let roll = rng.next() * totalWeight;
+  for (const [symbol, weight] of symbols) {
     roll -= weight;
     if (roll < 0) return symbol;
   }
-  return WEIGHTED_SYMBOLS[WEIGHTED_SYMBOLS.length - 1]![0];
+  return symbols[symbols.length - 1]![0];
+}
+
+export function drawSymbol(rng: RandomSource, options: { allowScatter?: boolean } = {}): SymbolId {
+  if (options.allowScatter === false) {
+    return drawWeightedSymbol(
+      rng,
+      WEIGHTED_SYMBOLS_WITHOUT_SCATTER,
+      SYMBOL_WEIGHT_TOTAL_WITHOUT_SCATTER,
+    );
+  }
+
+  return drawWeightedSymbol(rng, WEIGHTED_SYMBOLS, SYMBOL_WEIGHT_TOTAL);
 }
 
 export function drawMultiplierValue(rng: RandomSource): MultiplierValue {

@@ -116,6 +116,21 @@ export interface ChaosRunResult {
   finalLives: number;
 }
 
+export interface FreeSpinsRound {
+  spin: number;
+  spinsRemaining: number;
+  totalWin: number;
+  cascades: CascadeResult[];
+}
+
+export interface FreeSpinsResult {
+  trigger: ScatterTrigger;
+  scatterWin: number;
+  totalWin: number;
+  rounds: FreeSpinsRound[];
+  finalBoard?: Board;
+}
+
 export interface ChaosCoreResult {
   outcome: ChaosCoreOutcome;
   totalWin: number;
@@ -132,10 +147,14 @@ export interface SpinResult {
   chaosThresholdReached: boolean;
   chaosMeter: number;
   baseWin: number;
+  scatterWin: number;
+  freeSpinsWin: number;
   chaosEventWin: number;
   chaosRunWin: number;
   chaosCoreWin: number;
   cascades: CascadeResult[];
+  scatterTrigger?: ScatterTrigger;
+  freeSpins?: FreeSpinsResult;
   chaosEvent?: ChaosEventResult;
   chaosRun?: ChaosRunResult;
   chaosCore?: ChaosCoreResult;
@@ -184,8 +203,13 @@ export interface SimulationSummary {
   chaosEventRtp: number;
   chaosRunRtp: number;
   chaosCoreRtp: number;
+  scatterRtp: number;
+  freeSpinsRtp: number;
+  scatterTriggerRate: number;
+  averageFreeSpinsAwarded: number;
   chaosEventHistogram: Record<string, number>;
   chaosCoreHistogram: Record<string, number>;
+  scatterHistogram: Record<string, number>;
   cascadeHistogram: Record<string, number>;
   winBandRates: WinBandRates;
   maxWinCapHits: number;

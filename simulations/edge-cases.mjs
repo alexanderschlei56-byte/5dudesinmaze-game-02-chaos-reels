@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import {
+  BOARD_SIZE,
   MAX_WIN_MULTIPLIER,
   applyMaxWinCap,
+  findScatterTrigger,
+  generateBoard,
   resolveSpin,
+  SeededRng,
 } from "../math/dist/index.js";
 
 assert.equal(applyMaxWinCap(0), 0);
@@ -10,6 +14,24 @@ assert.equal(applyMaxWinCap(MAX_WIN_MULTIPLIER - 0.01), MAX_WIN_MULTIPLIER - 0.0
 assert.equal(applyMaxWinCap(MAX_WIN_MULTIPLIER), MAX_WIN_MULTIPLIER);
 assert.equal(applyMaxWinCap(MAX_WIN_MULTIPLIER + 1), MAX_WIN_MULTIPLIER);
 assert.equal(applyMaxWinCap(MAX_WIN_MULTIPLIER * 100), MAX_WIN_MULTIPLIER);
+
+const scatterBoard = Array.from({ length: BOARD_SIZE }, () =>
+  Array.from({ length: BOARD_SIZE }, () => "plasma"),
+);
+scatterBoard[0][0] = "scatter";
+scatterBoard[2][3] = "scatter";
+scatterBoard[6][6] = "scatter";
+const scatterTrigger = findScatterTrigger(scatterBoard);
+assert.equal(scatterTrigger?.count, 3);
+assert.equal(scatterTrigger?.pay, 2);
+assert.equal(scatterTrigger?.freeSpins, 8);
+
+const invalidScatterBoard = scatterBoard.map((row) => [...row]);
+invalidScatterBoard[4][0] = "scatter";
+assert.throws(
+  () => findScatterTrigger(invalidScatterBoard),
+  /contains more than 1 scatter symbol/,
+);
 
 const replaySeeds = [
   "edge-replay-base",
@@ -37,6 +59,18 @@ for (let i = 0; i < 5000; i += 1) {
   assert.ok(result.totalWin <= MAX_WIN_MULTIPLIER, `Max-win overflow at edge-range:${i}`);
   if (result.capped) {
     assert.equal(result.totalWin, MAX_WIN_MULTIPLIER, `Capped spin did not end at hard cap: edge-range:${i}`);
+  }
+}
+
+const scatterRng = new SeededRng("edge-scatter-column-limit");
+for (let i = 0; i < 1000; i += 1) {
+  const board = generateBoard(scatterRng);
+  for (let col = 0; col < BOARD_SIZE; col += 1) {
+    let scatterCount = 0;
+    for (let row = 0; row < BOARD_SIZE; row += 1) {
+      if (board[row][col] === "scatter") scatterCount += 1;
+    }
+    assert.ok(scatterCount <= 1, `Generated board contains multiple scatters on reel ${col + 1}`);
   }
 }
 
