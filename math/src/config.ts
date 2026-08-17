@@ -8,9 +8,9 @@ export const MAX_WIN_MULTIPLIER = 10_000;
 // cluster connectivity non-linearly. The 27 weight points removed from Wild were
 // redistributed across normal symbols while keeping the total weight at 1000.
 export const SYMBOL_WEIGHTS: Readonly<Record<SymbolId, number>> = {
-  plasma: 165,
-  orb: 154,
-  crystal: 144,
+  plasma: 163,
+  orb: 152,
+  crystal: 143,
   core: 134,
   diamond: 103,
   crown: 93,
@@ -20,7 +20,7 @@ export const SYMBOL_WEIGHTS: Readonly<Record<SymbolId, number>> = {
   bomb: 20,
   chaos: 15,
   multiplier: 15,
-  scatter: 0,
+  scatter: 5,
 };
 
 export const SYMBOL_WEIGHT_TOTAL = Object.values(SYMBOL_WEIGHTS).reduce(

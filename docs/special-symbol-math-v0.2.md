@@ -69,6 +69,8 @@ Scatter is independent from cluster wins and Multiplier symbols.
 - Scatters can appear on any reel/column.
 - A reel/column can contain at most one Scatter.
 - 3 or more Scatters pay from the Scatter paytable and trigger Free Spins.
+- Scatter currently has weight 5 in the 1000-point symbol distribution. The points were removed from high-frequency normal symbols.
+- Free Spins resolve as separate 7×7 cascade rounds with `source: "free_spins"`.
 
 Development Scatter paytable:
 

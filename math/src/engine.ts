@@ -29,6 +29,7 @@ import {
   combinedSpecialMultiplier,
   findActivatedChaosSymbols,
   findActivatedMultipliers,
+  findScatterTrigger,
   findTriggeredBombs,
 } from "./specials.js";
 import type {
@@ -40,9 +41,13 @@ import type {
   ChaosRunResult,
   ChaosRunRound,
   EngineOptions,
+  FreeSpinsResult,
+  FreeSpinsRound,
   GravityDirection,
   Position,
+  ScatterTrigger,
   SpinResult,
+  SymbolId,
 } from "./types.js";
 
 interface CascadeSequenceOptions {
@@ -68,9 +73,24 @@ function cloneBoard(board: Board): Board {
 }
 
 export function generateBoard(rng: RandomSource): Board {
-  return Array.from({ length: BOARD_SIZE }, () =>
-    Array.from({ length: BOARD_SIZE }, () => drawSymbol(rng)),
+  const board: Board = Array.from({ length: BOARD_SIZE }, () =>
+    Array.from({ length: BOARD_SIZE }, () => null),
   );
+
+  for (let col = 0; col < BOARD_SIZE; col += 1) {
+    let hasScatter = false;
+    for (let row = 0; row < BOARD_SIZE; row += 1) {
+      const symbol = drawSymbol(rng, { allowScatter: !hasScatter });
+      board[row]![col] = symbol;
+      if (symbol === "scatter") hasScatter = true;
+    }
+  }
+
+  return board;
+}
+
+function drawColumnSymbol(rng: RandomSource, existingSymbols: readonly SymbolId[]): SymbolId {
+  return drawSymbol(rng, { allowScatter: !existingSymbols.includes("scatter") });
 }
 
 function removeCells(board: Board, positions: Position[]): Board {
@@ -100,7 +120,10 @@ function applyGravityAndRefill(
         writeRow -= 1;
       }
       while (writeRow >= 0) {
-        next[writeRow]![col] = drawSymbol(rng);
+        const columnSymbols = next
+          .map((row) => row[col])
+          .filter((cell): cell is SymbolId => cell !== null);
+        next[writeRow]![col] = drawColumnSymbol(rng, columnSymbols);
         writeRow -= 1;
       }
     } else {
@@ -110,7 +133,10 @@ function applyGravityAndRefill(
         writeRow += 1;
       }
       while (writeRow < BOARD_SIZE) {
-        next[writeRow]![col] = drawSymbol(rng);
+        const columnSymbols = next
+          .map((row) => row[col])
+          .filter((cell): cell is SymbolId => cell !== null);
+        next[writeRow]![col] = drawColumnSymbol(rng, columnSymbols);
         writeRow += 1;
       }
     }
@@ -279,6 +305,52 @@ function resolveChaosRun(
   return { totalWin, rounds, finalLevel: level, finalLives: lives };
 }
 
+function resolveFreeSpins(
+  trigger: ScatterTrigger,
+  rng: RandomSource,
+  recordBoards: boolean,
+  maxCascades: number,
+  specialsEnabled: boolean,
+): FreeSpinsResult {
+  let totalWin = 0;
+  let finalBoard: Board | undefined;
+  const rounds: FreeSpinsRound[] = [];
+
+  for (let spin = 1; spin <= trigger.freeSpins; spin += 1) {
+    const sequence = resolveCascadeSequence(generateBoard(rng), rng, {
+      source: "free_spins",
+      payoutScale: 1,
+      gravity: "down",
+      recordBoards,
+      maxCascades,
+      specialsEnabled,
+      countChaosEnergy: false,
+    });
+
+    totalWin += sequence.totalWin;
+    finalBoard = sequence.finalBoard;
+    rounds.push({
+      spin,
+      spinsRemaining: trigger.freeSpins - spin,
+      totalWin: sequence.totalWin,
+      cascades: sequence.cascades,
+    });
+
+    if (totalWin >= MAX_WIN_MULTIPLIER) {
+      totalWin = applyMaxWinCap(totalWin);
+      break;
+    }
+  }
+
+  return {
+    trigger,
+    scatterWin: trigger.pay,
+    totalWin,
+    rounds,
+    ...(recordBoards && finalBoard ? { finalBoard: cloneBoard(finalBoard) } : {}),
+  };
+}
+
 function resolveChaosCore(
   sourceBoard: Board,
   rng: RandomSource,
@@ -363,10 +435,15 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
   });
 
   const chaosThresholdReached = chaosEnabled && base.chaosThresholdReached;
+  const scatterTrigger = specialsEnabled ? findScatterTrigger(base.finalBoard) : null;
+  const scatterWin = scatterTrigger?.pay ?? 0;
+  const freeSpins = scatterTrigger
+    ? resolveFreeSpins(scatterTrigger, rng, recordBoards, maxCascades, specialsEnabled)
+    : undefined;
   let chaosEvent: ChaosEventResult | undefined;
   let chaosRun: ChaosRunResult | undefined;
   let chaosCore: ChaosCoreResult | undefined;
-  let featureBoard = cloneBoard(base.finalBoard);
+  let featureBoard = cloneBoard(freeSpins?.finalBoard ?? base.finalBoard);
 
   if (chaosThresholdReached) {
     chaosEvent = resolveChaosEvent(featureBoard, rng, recordBoards, maxCascades, specialsEnabled);
@@ -382,10 +459,11 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
   }
 
   const baseWin = base.totalWin;
+  const freeSpinsWin = freeSpins?.totalWin ?? 0;
   const chaosEventWin = chaosEvent?.totalWin ?? 0;
   const chaosRunWin = chaosRun?.totalWin ?? 0;
   const chaosCoreWin = chaosCore?.totalWin ?? 0;
-  const uncappedTotal = baseWin + chaosEventWin + chaosRunWin + chaosCoreWin;
+  const uncappedTotal = baseWin + scatterWin + freeSpinsWin + chaosEventWin + chaosRunWin + chaosCoreWin;
   const totalWin = applyMaxWinCap(uncappedTotal);
 
   return {
@@ -395,10 +473,14 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
     chaosThresholdReached,
     chaosMeter: base.chaosMeter,
     baseWin,
+    scatterWin,
+    freeSpinsWin,
     chaosEventWin,
     chaosRunWin,
     chaosCoreWin,
     cascades: base.cascades,
+    ...(scatterTrigger ? { scatterTrigger } : {}),
+    ...(freeSpins ? { freeSpins } : {}),
     ...(chaosEvent ? { chaosEvent } : {}),
     ...(chaosRun ? { chaosRun } : {}),
     ...(chaosCore ? { chaosCore } : {}),

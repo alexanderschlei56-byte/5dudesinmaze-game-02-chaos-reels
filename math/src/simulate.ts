@@ -22,11 +22,15 @@ export function simulate(
   let chaosEventWin = 0;
   let chaosRunWin = 0;
   let chaosCoreWin = 0;
+  let scatterWin = 0;
+  let freeSpinsWin = 0;
   let winningSpins = 0;
   let totalCascades = 0;
   let chaosThresholdSpins = 0;
   let chaosRunSpins = 0;
   let chaosCoreSpins = 0;
+  let scatterTriggerSpins = 0;
+  let totalFreeSpinsAwarded = 0;
   let totalChaosMeter = 0;
   let wildClusterSpins = 0;
   let bombActivationSpins = 0;
@@ -38,6 +42,7 @@ export function simulate(
   const cascadeHistogram: Record<string, number> = {};
   const chaosEventHistogram: Record<string, number> = {};
   const chaosCoreHistogram: Record<string, number> = {};
+  const scatterHistogram: Record<string, number> = {};
   const bandCounts = new Map<number, number>(WIN_BANDS.map((band) => [band, 0]));
 
   for (let i = 0; i < spins; i += 1) {
@@ -48,6 +53,8 @@ export function simulate(
 
     totalWin += result.totalWin;
     baseWin += result.baseWin;
+    scatterWin += result.scatterWin;
+    freeSpinsWin += result.freeSpinsWin;
     chaosEventWin += result.chaosEventWin;
     chaosRunWin += result.chaosRunWin;
     chaosCoreWin += result.chaosCoreWin;
@@ -59,6 +66,12 @@ export function simulate(
     if (result.chaosThresholdReached) chaosThresholdSpins += 1;
     if (result.chaosRun || result.chaosCore?.chaosRun) chaosRunSpins += 1;
     if (result.chaosCore) chaosCoreSpins += 1;
+    if (result.scatterTrigger) {
+      scatterTriggerSpins += 1;
+      totalFreeSpinsAwarded += result.scatterTrigger.freeSpins;
+      const scatterKey = String(result.scatterTrigger.count);
+      scatterHistogram[scatterKey] = (scatterHistogram[scatterKey] ?? 0) + 1;
+    }
 
     if (result.chaosEvent) {
       chaosEventHistogram[result.chaosEvent.event] =
@@ -127,11 +140,16 @@ export function simulate(
     averageMultiplierActivationsPerSpin: totalMultiplierActivations / spins,
     averageChaosMeter: totalChaosMeter / spins,
     baseRtp: baseWin / spins,
+    scatterRtp: scatterWin / spins,
+    freeSpinsRtp: freeSpinsWin / spins,
     chaosEventRtp: chaosEventWin / spins,
     chaosRunRtp: chaosRunWin / spins,
     chaosCoreRtp: chaosCoreWin / spins,
+    scatterTriggerRate: scatterTriggerSpins / spins,
+    averageFreeSpinsAwarded: totalFreeSpinsAwarded / spins,
     chaosEventHistogram,
     chaosCoreHistogram,
+    scatterHistogram,
     cascadeHistogram,
     winBandRates,
     maxWinCapHits,
