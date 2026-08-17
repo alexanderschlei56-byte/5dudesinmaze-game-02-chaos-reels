@@ -34,10 +34,7 @@
 
   const BOARD_SIZE = 7;
   const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp?v=584068bd';
-  const UPLOADED_BOARD_PARTS = Array.from(
-    { length: 8 },
-    (_, index) => `/assets/board/parts/part${String(index).padStart(2, '0')}.b64?v=df2c5628`
-  );
+  const UPLOADED_BOARD_IMAGE = '/assets/board/chaos-board.png?v=20260817-060628';
   const BOARD_CELL_X = [256, 384.5, 506.5, 626.5, 746, 867, 995.5].map((value) => value / 1254);
   const BOARD_CELL_Y = [252, 366.5, 480, 595.5, 713, 828.5, 941.5].map((value) => value / 1254);
   const SYMBOL_FRAMES: Record<SymbolId, { col: number; row: number }> = {
@@ -106,7 +103,9 @@
   function clearStage() {
     if (!app) return;
     resetStage();
-    for (const child of app.stage.removeChildren()) child.destroy({ children: true });
+    for (const child of app.stage.removeChildren()) {
+      child.destroy({ children: true, texture: false, textureSource: false });
+    }
     symbolNodes = new Map();
   }
 
@@ -129,60 +128,48 @@
   }
 
   async function loadUploadedBoardTexture(): Promise<void> {
-    const parts = await Promise.all(
-      UPLOADED_BOARD_PARTS.map(async (url) => {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Failed to load board artwork part (${response.status})`);
-        return (await response.text()).trim();
-      })
-    );
+    uploadedBoardTexture = await loadTransparentBoardTexture();
+  }
 
-    const bytes = decodeBoardArtworkParts(parts);
-    const payload = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-    const objectUrl = URL.createObjectURL(new Blob([payload], { type: 'image/webp' }));
-    try {
-      uploadedBoardTexture = (await Assets.load(objectUrl)) as Texture;
-    } finally {
-      URL.revokeObjectURL(objectUrl);
+  async function loadTransparentBoardTexture(): Promise<Texture> {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = UPLOADED_BOARD_IMAGE;
+    await image.decode();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Unable to prepare uploaded board artwork');
+
+    context.drawImage(image, 0, 0);
+    const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+    makeConnectedWhiteBackgroundTransparent(frame.data, canvas.width, canvas.height);
+    context.putImageData(frame, 0, 0);
+    return Texture.from(canvas);
+  }
+
+  function makeConnectedWhiteBackgroundTransparent(pixels: Uint8ClampedArray, width: number, height: number): void {
+    const seen = new Uint8Array(width * height);
+    const stack = [0, width - 1, (height - 1) * width, height * width - 1];
+    const isWhiteBackground = (pixelIndex: number) => {
+      const offset = pixelIndex * 4;
+      return pixels[offset + 3] > 0 && pixels[offset] > 245 && pixels[offset + 1] > 245 && pixels[offset + 2] > 245;
+    };
+
+    while (stack.length > 0) {
+      const pixelIndex = stack.pop()!;
+      if (pixelIndex < 0 || pixelIndex >= seen.length || seen[pixelIndex] || !isWhiteBackground(pixelIndex)) continue;
+      seen[pixelIndex] = 1;
+      pixels[pixelIndex * 4 + 3] = 0;
+
+      const x = pixelIndex % width;
+      if (x > 0) stack.push(pixelIndex - 1);
+      if (x < width - 1) stack.push(pixelIndex + 1);
+      if (pixelIndex >= width) stack.push(pixelIndex - width);
+      if (pixelIndex < width * (height - 1)) stack.push(pixelIndex + width);
     }
-  }
-
-  function decodeBase64Part(base64: string): Uint8Array {
-    let normalized = base64.replace(/=+$/g, '');
-    if (normalized.length % 4 === 1) normalized = normalized.slice(0, -1);
-    normalized += '='.repeat((4 - (normalized.length % 4)) % 4);
-    const binary = atob(normalized);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index);
-    }
-    return bytes;
-  }
-
-  function concatBytes(chunks: Uint8Array[]): Uint8Array {
-    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-    const bytes = new Uint8Array(totalLength);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
-    return bytes;
-  }
-
-  function trimWebpPayload(bytes: Uint8Array): Uint8Array {
-    const header = new TextDecoder('ascii').decode(bytes.slice(0, 12));
-    if (!header.startsWith('RIFF') || !header.endsWith('WEBP') || bytes.length < 12) return bytes;
-
-    const declaredLength = new DataView(bytes.buffer, bytes.byteOffset + 4, 4).getUint32(0, true) + 8;
-    if (declaredLength > 12 && declaredLength <= bytes.length) return bytes.slice(0, declaredLength);
-    return bytes;
-  }
-
-  function decodeBoardArtworkParts(parts: string[]): Uint8Array {
-    const hasPartPadding = parts.slice(0, -1).some((part) => part.endsWith('='));
-    if (!hasPartPadding) return decodeBase64Part(parts.join(''));
-    return trimWebpPayload(concatBytes(parts.map(decodeBase64Part)));
   }
 
   function createSymbolNode(symbol: SymbolId, row: number, col: number, metrics = layout()): Container {
