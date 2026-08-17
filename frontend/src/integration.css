@@ -144,7 +144,7 @@
 /* Desktop visual review tuning v1 */
 @media (min-width: 900px) and (min-height: 600px) {
   .game-shell {
-    grid-template-rows: auto auto minmax(0, 1fr) 112px;
+    grid-template-rows: auto auto minmax(0, 1fr) 96px;
   }
 
   .meter-panel {
@@ -153,26 +153,26 @@
   }
 
   .playfield {
-    --board-size: min(calc(100dvh - 252px), 72vw, 880px);
+    --board-size: min(calc(100dvh - 170px), 80vw, 1040px);
     align-items: start;
-    margin-top: -18px;
-    padding: 0 0 18px;
+    margin-top: 0;
+    padding: 0;
   }
 
   .hud {
-    min-height: 112px;
-    padding: 12px 4px 8px;
+    min-height: 96px;
+    padding: 8px 4px 4px;
   }
 }
 
 @media (min-width: 1500px) and (min-height: 800px) {
   .playfield {
-    --board-size: min(calc(100dvh - 270px), 68vw, 900px);
-    margin-top: -22px;
-    padding-bottom: 22px;
+    --board-size: min(calc(100dvh - 176px), 76vw, 1080px);
+    margin-top: 0;
+    padding-bottom: 0;
   }
 
   .hud {
-    min-height: 116px;
+    min-height: 96px;
   }
 }
