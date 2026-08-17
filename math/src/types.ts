@@ -9,7 +9,7 @@ export const NORMAL_SYMBOLS = [
   "comet",
 ] as const;
 
-export const SPECIAL_SYMBOLS = ["wild", "bomb", "chaos", "multiplier"] as const;
+export const SPECIAL_SYMBOLS = ["wild", "bomb", "chaos", "multiplier", "scatter"] as const;
 
 export const CHAOS_EVENT_IDS = [
   "nuke",
@@ -35,7 +35,7 @@ export type ChaosCoreOutcome = (typeof CHAOS_CORE_OUTCOMES)[number];
 export type Cell = SymbolId | null;
 export type Board = Cell[][];
 export type GravityDirection = "down" | "up";
-export type CascadeSource = "base" | "chaos_event" | "chaos_run" | "chaos_core";
+export type CascadeSource = "base" | "chaos_event" | "chaos_run" | "chaos_core" | "free_spins";
 
 export interface Position {
   row: number;
@@ -58,6 +58,13 @@ export interface BombActivation {
 export interface MultiplierActivation {
   position: Position;
   value: number;
+}
+
+export interface ScatterTrigger {
+  positions: Position[];
+  count: number;
+  pay: number;
+  freeSpins: number;
 }
 
 export interface ChaosSymbolActivation {

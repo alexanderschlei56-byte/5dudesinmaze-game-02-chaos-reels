@@ -1,7 +1,7 @@
 import { assertPlaybackSequence, type Board, type PlaybackSequence } from './outcome';
 
 const initialBoard: Board = [
-  ['orb', 'crystal', 'core', 'diamond', 'crown', 'lightning', 'comet'],
+  ['orb', 'crystal', 'scatter', 'diamond', 'crown', 'lightning', 'comet'],
   ['crystal', 'core', 'diamond', 'crown', 'lightning', 'comet', 'orb'],
   ['core', 'diamond', 'crown', 'lightning', 'comet', 'orb', 'crystal'],
   ['diamond', 'crown', 'lightning', 'comet', 'orb', 'crystal', 'core'],
@@ -11,7 +11,7 @@ const initialBoard: Board = [
 ];
 
 const firstAfterRemoval: Board = [
-  ['orb', 'crystal', 'core', 'diamond', 'crown', 'lightning', 'comet'],
+  ['orb', 'crystal', 'scatter', 'diamond', 'crown', 'lightning', 'comet'],
   ['crystal', 'core', 'diamond', 'crown', 'lightning', 'comet', 'orb'],
   ['core', 'diamond', 'crown', 'lightning', 'comet', 'orb', 'crystal'],
   ['diamond', 'crown', 'lightning', 'comet', 'orb', 'crystal', 'core'],
@@ -21,7 +21,7 @@ const firstAfterRemoval: Board = [
 ];
 
 const firstAfterRefill: Board = [
-  ['crown', 'crown', 'core', 'diamond', 'crown', 'lightning', 'comet'],
+  ['crown', 'crown', 'scatter', 'diamond', 'crown', 'lightning', 'comet'],
   ['crown', 'crown', 'diamond', 'crown', 'lightning', 'comet', 'orb'],
   ['crown', 'crystal', 'crown', 'lightning', 'comet', 'orb', 'crystal'],
   ['orb', 'core', 'lightning', 'comet', 'orb', 'crystal', 'core'],
@@ -31,7 +31,7 @@ const firstAfterRefill: Board = [
 ];
 
 const secondAfterRemoval: Board = [
-  [null, null, 'core', 'diamond', 'crown', 'lightning', 'comet'],
+  [null, null, 'scatter', 'diamond', 'crown', 'lightning', 'comet'],
   [null, null, 'diamond', 'crown', 'lightning', 'comet', 'orb'],
   [null, 'crystal', 'crown', 'lightning', 'comet', 'orb', 'crystal'],
   ['orb', 'core', 'lightning', 'comet', 'orb', 'crystal', 'core'],
@@ -41,7 +41,7 @@ const secondAfterRemoval: Board = [
 ];
 
 const secondAfterRefill: Board = [
-  ['orb', 'crystal', 'core', 'diamond', 'crown', 'lightning', 'comet'],
+  ['orb', 'crystal', 'scatter', 'diamond', 'crown', 'lightning', 'comet'],
   ['crystal', 'core', 'diamond', 'crown', 'lightning', 'comet', 'orb'],
   ['core', 'diamond', 'crown', 'lightning', 'comet', 'orb', 'crystal'],
   ['diamond', 'crown', 'lightning', 'comet', 'orb', 'crystal', 'core'],

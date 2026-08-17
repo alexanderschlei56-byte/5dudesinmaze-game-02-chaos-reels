@@ -16,6 +16,14 @@ export const PAYTABLE = [
   { symbol: 'Comet', pays: [6.43, 10.288, 16.075, 25.72, 38.58, 64.3, 128.6, 257.2, 643.0] }
 ] as const;
 
+export const SCATTER_PAYTABLE = [
+  { count: 3, pay: 2, freeSpins: 8 },
+  { count: 4, pay: 10, freeSpins: 10 },
+  { count: 5, pay: 50, freeSpins: 12 },
+  { count: 6, pay: 200, freeSpins: 15 },
+  { count: 7, pay: 1000, freeSpins: 20 }
+] as const;
+
 export const CHAIN_MULTIPLIERS = [
   { cascade: '1', multiplier: 1 },
   { cascade: '2', multiplier: 1.25 },
@@ -31,6 +39,8 @@ export const RULES = [
   'Wild substitutes deterministically for normal symbols using the highest legal total-win interpretation.',
   'Bombs can remove a 3×3 area when activated by a real winning cluster. Bombs have no direct payout.',
   'Bomb-hit Multiplier symbols can apply 2×, 3×, 5×, 10× or 25× to the current cascade only.',
+  '3 or more Scatter symbols pay from the Scatter table and trigger Free Spins.',
+  'Scatter symbols can land on any reel, but never more than once on the same reel.',
   'The per-spin Chaos Meter can trigger a Chaos Event. CHAOS CORE and CHAOS RUN are rarer outcome phases supplied by the server.',
   'All outcomes are server/RGS supplied. Animations and controls never determine wins or losses.',
   'The hard maximum win is 10,000× the paid base bet.'

@@ -45,6 +45,21 @@ Indices must be exactly `0, 1, 2, ...` with no gaps or duplicates.
 
 The first event must be `spin_start`. The last event must be `final`.
 
+## Symbol rules
+
+Valid board symbols are:
+
+- normal cluster symbols: `plasma`, `orb`, `crystal`, `core`, `diamond`, `crown`, `lightning`, `comet`
+- special symbols: `wild`, `bomb`, `chaos`, `multiplier`, `scatter`
+
+`scatter` is a dedicated Free Spins trigger symbol, not a replacement for `multiplier`.
+
+Scatter constraints:
+
+- a board may contain at most one Scatter per reel/column
+- 3 or more Scatters award the Scatter pay and trigger Free Spins
+- Scatter pays are evaluated by count anywhere on the 7 reels, independently of cluster wins
+
 ## `spin_start`
 
 Required fields:
@@ -74,7 +89,7 @@ Audit seed fields are optional. Stake-v1 replay must not depend on them being pr
   index: number,
   type: "cascade",
   id: string,
-  source: "base" | "chaos_event" | "chaos_core" | "chaos_run",
+  source: "base" | "chaos_event" | "chaos_core" | "chaos_run" | "free_spins",
   gravity: "down" | "up",
   boardBefore: Board,
   boardAfterRemoval: Board,
@@ -104,23 +119,28 @@ Feature playback is bracketed explicitly with `feature_start` and `feature_end`.
 {
   index: number,
   type: "feature_start",
-  phase: "chaos_event" | "chaos_core" | "chaos_run_round",
+  phase: "chaos_event" | "chaos_core" | "chaos_run_round" | "free_spins_round",
   id: string,
   label: string,
   initialBoard: Board,
   round?: number,
   level?: number,
-  livesAfter?: number
+  livesAfter?: number,
+  spin?: number,
+  spinsRemaining?: number
 }
 ```
 
 For `chaos_run_round`, `round`, `level`, and `livesAfter` are required.
+
+For `free_spins_round`, `spin` and `spinsRemaining` are required.
 
 Cascades between the start/end events must use the matching source:
 
 - `chaos_event` → `source: "chaos_event"`
 - `chaos_core` → `source: "chaos_core"`
 - `chaos_run_round` → `source: "chaos_run"`
+- `free_spins_round` → `source: "free_spins"`
 
 ### `feature_end`
 
@@ -128,7 +148,7 @@ Cascades between the start/end events must use the matching source:
 {
   index: number,
   type: "feature_end",
-  phase: "chaos_event" | "chaos_core" | "chaos_run_round",
+  phase: "chaos_event" | "chaos_core" | "chaos_run_round" | "free_spins_round",
   id: string,
   winAfter: number,
   chaosEnergyAfter: number,
