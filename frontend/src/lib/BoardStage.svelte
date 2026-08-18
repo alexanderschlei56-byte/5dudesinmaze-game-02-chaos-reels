@@ -184,10 +184,11 @@
     const center = cellCenter(row, col, metrics);
     const node = new Container();
     const sprite = new Sprite(getSymbolTexture(symbol));
-    const nativeSize = Math.max(sprite.texture.frame.width, sprite.texture.frame.height, 1);
-    const targetSize = metrics.cell * 1.22;
+    const nativeWidth = Math.max(sprite.texture.frame.width, 1);
+    const nativeHeight = Math.max(sprite.texture.frame.height, 1);
+    const targetSize = metrics.cell * 1.08;
     sprite.anchor.set(0.5);
-    sprite.scale.set(targetSize / nativeSize);
+    sprite.scale.set(Math.min(targetSize / nativeWidth, targetSize / nativeHeight));
     node.x = center.x;
     node.y = center.y;
     node.addChild(sprite);
