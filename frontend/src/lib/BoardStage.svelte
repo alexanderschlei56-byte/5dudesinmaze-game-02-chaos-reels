@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Application, Assets, Container, Rectangle, Sprite, Texture } from 'pixi.js';
+  import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
   import { onMount } from 'svelte';
   import { AnimationController } from './animation/AnimationController';
   import { planCascadeMotion } from './animation/boardMotion';
@@ -61,8 +61,7 @@
   let viewportHeight = 1;
   let currentBoard: Board | null = null;
   let symbolNodes = new Map<string, Container>();
-  let symbolTextureCache = new Map<SymbolId, Texture>();
-  let uploadedSheetTexture: Texture | null = null;
+  let uploadedSymbolTextures = new Map<SheetSymbolId, Texture>();
   let uploadedScatterTexture: Texture | null = null;
   let uploadedBoardTexture: Texture | null = null;
   let playbackGeneration = 0;
@@ -128,8 +127,7 @@
       for (const node of symbolNodes.values()) {
         const row = Math.floor(index / BOARD_SIZE);
         const col = index % BOARD_SIZE;
-        const pulse = 1 + Math.sin(now * 0.0022 + row * 0.42 + col * 0.3) * 0.022;
-        node.scale.set(pulse);
+        node.alpha = 0.95 + Math.sin(now * 0.0022 + row * 0.42 + col * 0.3) * 0.05;
         index += 1;
       }
 
@@ -149,8 +147,8 @@
   }
 
   function destroySymbolTextures(): void {
-    for (const texture of symbolTextureCache.values()) texture.destroy();
-    symbolTextureCache.clear();
+    for (const texture of uploadedSymbolTextures.values()) texture.destroy(true);
+    uploadedSymbolTextures.clear();
   }
 
   function getSymbolTexture(symbol: SymbolId): Texture {
@@ -159,16 +157,31 @@
       return uploadedScatterTexture;
     }
 
-    const cached = symbolTextureCache.get(symbol);
-    if (cached) return cached;
-    if (!uploadedSheetTexture) throw new Error('Uploaded symbol artwork is not loaded');
-    const frame = SYMBOL_FRAMES[symbol];
-    const texture = new Texture({
-      source: uploadedSheetTexture.source,
-      frame: new Rectangle(frame.col * 96, frame.row * 96, 96, 96)
-    });
-    symbolTextureCache.set(symbol, texture);
+    const texture = uploadedSymbolTextures.get(symbol);
+    if (!texture) throw new Error(`Uploaded symbol artwork is not loaded for ${symbol}`);
     return texture;
+  }
+
+  async function loadUploadedSymbolTextures(): Promise<void> {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = UPLOADED_SYMBOL_SHEET;
+    await image.decode();
+
+    destroySymbolTextures();
+    for (const [symbol, frame] of Object.entries(SYMBOL_FRAMES) as Array<[SheetSymbolId, { col: number; row: number }]>) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = 96;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Unable to prepare uploaded symbol artwork');
+
+      context.imageSmoothingEnabled = false;
+      context.drawImage(image, frame.col * 96, frame.row * 96, 96, 96, 0, 0, 96, 96);
+      const texture = Texture.from(canvas);
+      texture.source.scaleMode = 'linear';
+      uploadedSymbolTextures.set(symbol, texture);
+    }
   }
 
   async function loadUploadedBoardTexture(): Promise<void> {
@@ -224,15 +237,16 @@
     const nativeHeight = Math.max(sprite.texture.frame.height, 1);
     const targetSize = metrics.cell * 1.08;
     sprite.anchor.set(0.5);
+    sprite.roundPixels = true;
     sprite.scale.set(Math.min(targetSize / nativeWidth, targetSize / nativeHeight));
-    node.x = center.x;
-    node.y = center.y;
+    node.x = Math.round(center.x);
+    node.y = Math.round(center.y);
     node.addChild(sprite);
     return node;
   }
 
   function renderBoard(board: Board) {
-    if (!app || !uploadedBoardTexture || !uploadedSheetTexture || !uploadedScatterTexture) return;
+    if (!app || !uploadedBoardTexture || uploadedSymbolTextures.size === 0 || !uploadedScatterTexture) return;
     assertBoard(board);
     currentBoard = cloneBoard(board);
     stopSymbolIdle();
@@ -514,7 +528,8 @@
         antialias: true,
         autoDensity: true,
         autoStart: false,
-        resolution: Math.min(window.devicePixelRatio || 1, 2)
+        resolution: Math.min(window.devicePixelRatio || 1, 2),
+        roundPixels: true
       });
       if (cancelled) {
         instance.destroy({ removeView: true }, { children: true });
@@ -527,7 +542,7 @@
       instance.canvas.setAttribute('aria-label', 'CHAOS REELS 7 by 7 outcome playback board');
       instance.canvas.setAttribute('role', 'img');
 
-      uploadedSheetTexture = (await Assets.load(UPLOADED_SYMBOL_SHEET)) as Texture;
+      await loadUploadedSymbolTextures();
       uploadedScatterTexture = (await Assets.load(UPLOADED_SCATTER_SYMBOL)) as Texture;
       await loadUploadedBoardTexture();
       if (cancelled) return;
@@ -557,7 +572,6 @@
       resizeObserver = null;
       clearStage();
       destroySymbolTextures();
-      uploadedSheetTexture = null;
       uploadedScatterTexture = null;
       uploadedBoardTexture = null;
       app?.destroy({ removeView: true }, { children: true });
