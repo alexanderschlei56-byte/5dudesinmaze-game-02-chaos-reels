@@ -32,11 +32,16 @@
   };
   type MoveSpec = { node: Container; fromX: number; fromY: number; toX: number; toY: number };
   type SheetSymbolId = Exclude<SymbolId, 'scatter'>;
+  type SymbolVisualTuning = { scaleX?: number; scaleY?: number };
 
   const BOARD_SIZE = 7;
   const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp?v=584068bd';
   const UPLOADED_SCATTER_SYMBOL = '/assets/symbols/scatter-symbol.png?v=20260817-235346';
   const UPLOADED_BOARD_IMAGE = '/assets/board/chaos-board.png?v=20260817-7x7-transparent';
+  const SYMBOL_TARGET_SCALE = 1.2;
+  const SYMBOL_VISUAL_TUNING: Partial<Record<SymbolId, SymbolVisualTuning>> = {
+    chaos: { scaleX: 1.38, scaleY: 0.92 }
+  };
   const BOARD_CELL_X = [309, 419, 527.5, 635.5, 744.5, 854, 963.5].map((value) => value / 1254);
   const BOARD_CELL_Y = [294.5, 401.5, 508.5, 615, 721.5, 828.5, 933.5].map((value) => value / 1254);
   const SYMBOL_FRAMES: Record<SheetSymbolId, { col: number; row: number }> = {
@@ -235,10 +240,12 @@
     const sprite = new Sprite(getSymbolTexture(symbol));
     const nativeWidth = Math.max(sprite.texture.frame.width, 1);
     const nativeHeight = Math.max(sprite.texture.frame.height, 1);
-    const targetSize = metrics.cell * 1.08;
+    const targetSize = metrics.cell * SYMBOL_TARGET_SCALE;
+    const tuning = SYMBOL_VISUAL_TUNING[symbol] ?? {};
+    const baseScale = Math.min(targetSize / nativeWidth, targetSize / nativeHeight);
     sprite.anchor.set(0.5);
     sprite.roundPixels = true;
-    sprite.scale.set(Math.min(targetSize / nativeWidth, targetSize / nativeHeight));
+    sprite.scale.set(baseScale * (tuning.scaleX ?? 1), baseScale * (tuning.scaleY ?? 1));
     node.x = Math.round(center.x);
     node.y = Math.round(center.y);
     node.addChild(sprite);
