@@ -3,6 +3,7 @@
   import './integration.css';
   import BoardStage from './lib/BoardStage.svelte';
   import FeatureVfxOverlay from './lib/FeatureVfxOverlay.svelte';
+  import HitPanel from './lib/HitPanel.svelte';
   import { FULL_CHAOS_PRESENTATION } from './lib/mockPresentation';
   import { createMockRgsTransport } from './lib/mockRgs';
   import type { Board, PlaybackOptions, PlaybackSequence } from './lib/outcome';
@@ -47,6 +48,7 @@
     chain: 0,
     chaosEnergy: 0,
     featureLabel: null,
+    hitPanel: null,
     featureVfx: null,
     error: null
   };
@@ -325,6 +327,9 @@
     </div>
 
     <div class:active={hud.chain > 0} class="chain-badge"><span>CHAIN</span><strong>{hud.chain > 0 ? `×${hud.chain}` : '—'}</strong></div>
+    <div class="hit-panel-slot">
+      <HitPanel hitPanel={presentation.hitPanel} bet={currentBetDisplay()} formatAmount={formatMoney} />
+    </div>
     <div class="board-frame"><BoardStage bind:this={boardStage} initialBoard={FULL_CHAOS_PRESENTATION.base.sequence.initialBoard} /></div>
   </section>
 
