@@ -68,6 +68,7 @@
   let playbackGeneration = 0;
   let playing = false;
   let disposed = false;
+  let symbolIdleFrame: number | null = null;
 
   function layout(): Layout {
     const boardSize = Math.max(1, Math.min(viewportWidth, viewportHeight));
@@ -103,8 +104,43 @@
     app.stage.scale.set(1);
   }
 
+  function stopSymbolIdle(): void {
+    if (symbolIdleFrame === null) return;
+    cancelAnimationFrame(symbolIdleFrame);
+    symbolIdleFrame = null;
+  }
+
+  function resetSymbolIdlePose(): void {
+    for (const node of symbolNodes.values()) {
+      node.scale.set(1);
+      node.rotation = 0;
+      node.alpha = 1;
+    }
+  }
+
+  function startSymbolIdle(): void {
+    if (!app || disposed || playing || symbolIdleFrame !== null || symbolNodes.size === 0) return;
+    symbolIdleFrame = requestAnimationFrame((now) => {
+      symbolIdleFrame = null;
+      if (!app || disposed || playing) return;
+
+      let index = 0;
+      for (const node of symbolNodes.values()) {
+        const row = Math.floor(index / BOARD_SIZE);
+        const col = index % BOARD_SIZE;
+        const pulse = 1 + Math.sin(now * 0.0022 + row * 0.42 + col * 0.3) * 0.022;
+        node.scale.set(pulse);
+        index += 1;
+      }
+
+      app.render();
+      startSymbolIdle();
+    });
+  }
+
   function clearStage() {
     if (!app) return;
+    stopSymbolIdle();
     resetStage();
     for (const child of app.stage.removeChildren()) {
       child.destroy({ children: true, texture: false, textureSource: false });
@@ -199,6 +235,7 @@
     if (!app || !uploadedBoardTexture || !uploadedSheetTexture || !uploadedScatterTexture) return;
     assertBoard(board);
     currentBoard = cloneBoard(board);
+    stopSymbolIdle();
     clearStage();
 
     const metrics = layout();
@@ -221,6 +258,7 @@
 
     app.stage.addChild(boardSprite, symbols);
     app.render();
+    if (!playing) startSymbolIdle();
   }
 
   function tween(duration: number, generation: number, update: (progress: number) => void): Promise<void> {
@@ -410,6 +448,8 @@
     if (!app) throw new Error('Board renderer is not ready');
     const generation = ++playbackGeneration;
     playing = true;
+    stopSymbolIdle();
+    resetSymbolIdlePose();
     const controller = new AnimationController({
       drop: async (context) => animateInitialDrop(
         context.sequence.initialBoard,
@@ -512,6 +552,7 @@
       cancelled = true;
       disposed = true;
       playbackGeneration += 1;
+      stopSymbolIdle();
       resizeObserver?.disconnect();
       resizeObserver = null;
       clearStage();
