@@ -18,7 +18,7 @@ import {
 } from './audio/cuePlanner';
 import { playAudioCues, syncAudioMix } from './audio/runtime';
 import type { AudioCue } from './audio/types';
-import type { Board, PlaybackOptions, PlaybackSequence } from './outcome';
+import type { Board, PlaybackCascade, PlaybackOptions, PlaybackSequence, SymbolId } from './outcome';
 import {
   assertSpinPresentationOutcome,
   type PresentationState,
@@ -30,6 +30,18 @@ export type BoardPlaybackPort = {
   playSequence: (sequence: PlaybackSequence, options?: PlaybackOptions) => Promise<void>;
 };
 
+export type CascadeHitItem = {
+  symbol: SymbolId;
+  count: number;
+};
+
+export type CascadeHitPanel = {
+  cascade: number;
+  items: CascadeHitItem[];
+  winMultiplier: number;
+  multiplierLabel: string | null;
+};
+
 export type PresentationSnapshot = {
   state: PresentationState;
   busy: boolean;
@@ -37,6 +49,7 @@ export type PresentationSnapshot = {
   chain: number;
   chaosEnergy: number;
   featureLabel: string | null;
+  hitPanel: CascadeHitPanel | null;
   featureVfx?: FeatureVfxProfile | null;
   error: string | null;
 };
@@ -68,9 +81,26 @@ const EMPTY_SNAPSHOT: PresentationSnapshot = {
   chain: 0,
   chaosEnergy: 0,
   featureLabel: null,
+  hitPanel: null,
   featureVfx: null,
   error: null
 };
+
+const HIT_PANEL_SYMBOL_ORDER: SymbolId[] = [
+  'scatter',
+  'chaos',
+  'multiplier',
+  'wild',
+  'bomb',
+  'plasma',
+  'orb',
+  'crystal',
+  'core',
+  'diamond',
+  'crown',
+  'lightning',
+  'comet'
+];
 
 function delay(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -79,6 +109,37 @@ function delay(ms: number): Promise<void> {
 
 function normalizeChaosEventId(id: string): string {
   return id.trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
+}
+
+function formatMultiplierLabel(cascade: PlaybackCascade): string | null {
+  const values = (cascade.multipliers ?? []).map((activation) => activation.value);
+  if (values.length === 0) return null;
+  return values.map((value) => `${value}x`).join(' + ');
+}
+
+function createHitPanel(cascade: PlaybackCascade, cascadeIndex: number, winMultiplier: number): CascadeHitPanel {
+  const counts = new Map<SymbolId, number>();
+
+  for (const position of cascade.removedCells) {
+    const symbol = cascade.boardBefore[position.row]?.[position.col];
+    if (!symbol) continue;
+    counts.set(symbol, (counts.get(symbol) ?? 0) + 1);
+  }
+
+  const items = [...counts.entries()]
+    .map(([symbol, count]) => ({ symbol, count }))
+    .sort((a, b) =>
+      b.count - a.count
+      || HIT_PANEL_SYMBOL_ORDER.indexOf(a.symbol) - HIT_PANEL_SYMBOL_ORDER.indexOf(b.symbol)
+    )
+    .slice(0, 5);
+
+  return {
+    cascade: cascadeIndex + 1,
+    items,
+    winMultiplier: Math.max(0, winMultiplier),
+    multiplierLabel: formatMultiplierLabel(cascade)
+  };
 }
 
 export class SpinPresentationMachine {
@@ -137,8 +198,13 @@ export class SpinPresentationMachine {
           this.emitAudio(cuesForCascadeStart(cascade));
           const meta = outcome.base.cascades[index];
           if (meta) {
+            const previousWin = this.snapshot.win;
             const chainLabel = formatChainLabel(meta.chain);
-            this.patch({ chain: meta.chain, featureLabel: formatCascadeFeedback(cascade, chainLabel) });
+            this.patch({
+              chain: meta.chain,
+              featureLabel: formatCascadeFeedback(cascade, chainLabel),
+              hitPanel: createHitPanel(cascade, index, meta.winAfter - previousWin)
+            });
           }
         },
         onHighlightComplete: (cascade) => {
@@ -177,9 +243,18 @@ export class SpinPresentationMachine {
     const featureVfx = withFeatureSpatialProfile(baseVfx, feature.sequence);
 
     this.transition(state);
-    this.patch({ featureLabel: feature.label, featureVfx });
+          this.patch({ featureLabel: feature.label, featureVfx });
     this.emitAudio([cueForFeature(featureVfx)]);
-    await this.board.playSequence(feature.sequence, { motionScale });
+    await this.board.playSequence(feature.sequence, {
+      motionScale,
+      hooks: {
+        onCascadeStart: (cascade, index) => {
+          const previousWin = this.snapshot.win;
+          const sequenceWin = feature.sequence.cascades.length === 1 ? feature.winAfter - previousWin : 0;
+          this.patch({ hitPanel: createHitPanel(cascade, index, sequenceWin) });
+        }
+      }
+    });
     this.patch({ win: feature.winAfter, chaosEnergy: feature.chaosEnergyAfter, featureVfx: null });
   }
 
@@ -222,7 +297,16 @@ export class SpinPresentationMachine {
             featureVfx
           });
           this.emitAudio([cueForFeature(featureVfx)]);
-          await this.board.playSequence(round.sequence, { motionScale });
+          await this.board.playSequence(round.sequence, {
+            motionScale,
+            hooks: {
+              onCascadeStart: (cascade, index) => {
+                const previousWin = this.snapshot.win;
+                const sequenceWin = round.sequence.cascades.length === 1 ? round.winAfter - previousWin : 0;
+                this.patch({ hitPanel: createHitPanel(cascade, index, sequenceWin) });
+              }
+            }
+          });
           this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter, featureVfx: null });
           await delay(80 * motionScale);
         }
@@ -248,7 +332,16 @@ export class SpinPresentationMachine {
             featureVfx
           });
           this.emitAudio([cueForFeature(featureVfx)]);
-          await this.board.playSequence(round.sequence, { motionScale });
+          await this.board.playSequence(round.sequence, {
+            motionScale,
+            hooks: {
+              onCascadeStart: (cascade, index) => {
+                const previousWin = this.snapshot.win;
+                const sequenceWin = round.sequence.cascades.length === 1 ? round.winAfter - previousWin : 0;
+                this.patch({ hitPanel: createHitPanel(cascade, index, sequenceWin) });
+              }
+            }
+          });
           this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter, featureVfx: null });
           await delay(80 * motionScale);
         }
