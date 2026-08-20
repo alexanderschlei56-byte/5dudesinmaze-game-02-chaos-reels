@@ -125,47 +125,6 @@ button, select { font: inherit; }
 .board-frame::before { top: 1.2%; left: 2%; transform: rotate(-2deg); }
 .board-frame::after { bottom: 1.2%; right: 2%; transform: rotate(2deg); }
 
-.board-portal-vortex {
-  position: absolute;
-  z-index: 5;
-  left: 50%;
-  top: 11.9%;
-  width: 23%;
-  aspect-ratio: 3.15;
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: .76;
-  mix-blend-mode: screen;
-  clip-path: ellipse(49% 32% at 50% 50%);
-  background:
-    radial-gradient(ellipse at center, rgba(242,255,164,.58) 0 9%, rgba(154,255,112,.46) 15%, rgba(34,207,38,.2) 42%, transparent 73%),
-    conic-gradient(from 0deg, rgba(154,255,112,0), rgba(154,255,112,.78), rgba(17,143,22,.18), rgba(242,255,164,.6), rgba(154,255,112,0));
-  filter: blur(.2px) drop-shadow(0 0 8px rgba(154,255,112,.48)) drop-shadow(0 0 15px rgba(154,255,112,.25));
-  transform: translate(-50%, -50%) rotate(0deg);
-  animation: board-portal-spin 3.2s linear infinite, board-portal-pulse 2s ease-in-out infinite;
-}
-
-.board-portal-vortex::before,
-.board-portal-vortex::after {
-  content: "";
-  position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.board-portal-vortex::before {
-  border: 1px solid rgba(242,255,164,.5);
-  filter: blur(.5px);
-  animation: board-portal-ring 1.45s ease-out infinite;
-}
-
-.board-portal-vortex::after {
-  inset: 21%;
-  background: radial-gradient(circle, rgba(255,255,220,.95), rgba(154,255,112,.5) 38%, transparent 68%);
-  animation: board-portal-core 1.18s ease-in-out infinite;
-}
-
 .hit-panel-slot {
   position: absolute;
   z-index: 3;
@@ -228,19 +187,6 @@ button, select { font: inherit; }
 
 @keyframes meter-scan { from { transform: translateX(-140%) skewX(-18deg); } to { transform: translateX(650%) skewX(-18deg); } }
 @keyframes reactor-idle { 0%, 100% { box-shadow: 0 10px 34px rgba(177,76,255,.4), 0 0 18px rgba(124,255,59,.12), inset 0 0 18px rgba(255,255,255,.1); } 50% { box-shadow: 0 11px 40px rgba(177,76,255,.54), 0 0 28px rgba(124,255,59,.2), inset 0 0 22px rgba(255,255,255,.15); } }
-@keyframes board-portal-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
-@keyframes board-portal-pulse {
-  0%, 100% { opacity: .62; filter: blur(.2px) drop-shadow(0 0 7px rgba(154,255,112,.46)) drop-shadow(0 0 14px rgba(154,255,112,.24)); }
-  50% { opacity: .84; filter: blur(.2px) drop-shadow(0 0 12px rgba(154,255,112,.64)) drop-shadow(0 0 24px rgba(154,255,112,.38)); }
-}
-@keyframes board-portal-ring {
-  0% { transform: scale(.56); opacity: .85; }
-  100% { transform: scale(1.32); opacity: 0; }
-}
-@keyframes board-portal-core {
-  0%, 100% { transform: scale(.84); opacity: .7; }
-  50% { transform: scale(1.1); opacity: 1; }
-}
 
 @media (min-width: 900px) and (min-height: 600px) {
   .game-shell {
@@ -328,11 +274,5 @@ button, select { font: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .meter-fill::after,
-  .spin-button,
-  .board-portal-vortex,
-  .board-portal-vortex::before,
-  .board-portal-vortex::after {
-    animation: none !important;
-  }
+  .meter-fill::after, .spin-button { animation: none !important; }
 }
