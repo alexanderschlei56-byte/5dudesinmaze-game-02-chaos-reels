@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { flip } from 'svelte/animate';
+  import { fly } from 'svelte/transition';
   import type { SymbolId } from './outcome';
-  import type { CascadeHitPanel } from './stateMachine';
+  import type { CascadeHitPanelEntry } from './stateMachine';
 
-  export let hitPanel: CascadeHitPanel | null;
+  export let hitPanel: CascadeHitPanelEntry[] = [];
   export let bet = 1;
   export let formatAmount: (amount: number) => string = (amount) => amount.toFixed(2);
 
@@ -34,29 +36,40 @@
     return `background-image: url("${SYMBOL_SHEET}"); background-size: 600% 200%; background-position: ${x}% ${y}%;`;
   }
 
-  function rowValue(index: number, symbol: SymbolId): string {
-    if (!hitPanel) return '';
-    if (index === 0 && hitPanel.winMultiplier > 0) return formatAmount(hitPanel.winMultiplier * bet);
-    if (symbol === 'multiplier' && hitPanel.multiplierLabel) return hitPanel.multiplierLabel;
+  $: newestHit = hitPanel[0] ?? null;
+
+  function rowValue(entry: CascadeHitPanelEntry): string {
+    if (entry.winMultiplier > 0) return formatAmount(entry.winMultiplier * bet);
+    if (entry.symbol === 'multiplier' && entry.multiplierLabel) return entry.multiplierLabel;
     return 'HIT';
   }
 </script>
 
-<aside class:empty={!hitPanel} class="hit-panel" aria-label="Current hit information">
+<aside class:empty={hitPanel.length === 0} class="hit-panel" aria-label="Current hit information">
   <img class="hit-panel-frame" src="/assets/ui/hit-panel-frame.webp?v=20260818-212917" alt="" draggable="false" />
   <div class="hit-panel-content">
     <div class="hit-panel-title">
-      <span>{hitPanel ? `HIT ${hitPanel.cascade}` : 'HITS'}</span>
-      <strong>{hitPanel ? (hitPanel.multiplierLabel ? 'MULTI' : 'WIN') : 'READY'}</strong>
+      <span>{hitPanel.length > 0 ? `HITS ${hitPanel.length}` : 'HITS'}</span>
+      <strong>{newestHit ? (newestHit.multiplierLabel ? 'MULTI' : 'WIN') : 'READY'}</strong>
     </div>
 
     <div class="hit-panel-rows">
-      {#if hitPanel && hitPanel.items.length > 0}
-        {#each hitPanel.items as item, index}
-          <div class="hit-row">
-            <span class="hit-count">{item.count}</span>
-            <span class="hit-symbol" style={symbolStyle(item.symbol)} aria-hidden="true"></span>
-            <strong>{rowValue(index, item.symbol)}</strong>
+      {#if hitPanel.length > 0}
+        {#each hitPanel as entry, index (entry)}
+          <div
+            animate:flip={{ duration: 190 }}
+            in:fly={{ y: -12, duration: 170 }}
+            class:latest={index === 0}
+            class="hit-row"
+          >
+            <span class="hit-count">{entry.count}</span>
+            <span class="hit-symbol" style={symbolStyle(entry.symbol)} aria-hidden="true"></span>
+            <span class="hit-value">
+              <strong>{rowValue(entry)}</strong>
+              {#if entry.multiplierLabel}
+                <small>{entry.multiplierLabel}</small>
+              {/if}
+            </span>
           </div>
         {/each}
       {:else}
@@ -64,14 +77,14 @@
           <div class="hit-row placeholder" aria-hidden="true">
             <span class="hit-count">{index === 0 ? '0' : ''}</span>
             <span class="hit-symbol"></span>
-            <strong>--</strong>
+            <span class="hit-value"><strong>--</strong></span>
           </div>
         {/each}
       {/if}
     </div>
 
-    {#if hitPanel?.multiplierLabel}
-      <div class="hit-multiplier">MULTI {hitPanel.multiplierLabel}</div>
+    {#if newestHit?.multiplierLabel}
+      <div class="hit-multiplier">MULTI {newestHit.multiplierLabel}</div>
     {/if}
   </div>
 </aside>
@@ -148,6 +161,10 @@
     transform: translateZ(0);
   }
 
+  .hit-row.latest {
+    filter: drop-shadow(0 0 7px rgba(154, 255, 112, .28));
+  }
+
   .hit-count {
     min-width: 0;
     text-align: center;
@@ -166,8 +183,17 @@
     filter: drop-shadow(0 0 5px rgba(255, 255, 255, .22));
   }
 
-  .hit-row strong {
+  .hit-value {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  .hit-value strong {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -176,6 +202,18 @@
     font-weight: 950;
     color: #fff7df;
     text-shadow: 0 2px 0 rgba(105, 8, 123, .95), 0 0 8px rgba(255, 255, 255, .28);
+  }
+
+  .hit-value small {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 2px;
+    font-size: clamp(7px, .58vw, 10px);
+    font-weight: 950;
+    color: #9aff70;
+    text-shadow: 0 1px 0 rgba(42, 4, 58, .92), 0 0 7px rgba(154, 255, 112, .32);
   }
 
   .hit-multiplier {

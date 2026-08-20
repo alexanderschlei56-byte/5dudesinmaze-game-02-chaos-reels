@@ -30,14 +30,10 @@ export type BoardPlaybackPort = {
   playSequence: (sequence: PlaybackSequence, options?: PlaybackOptions) => Promise<void>;
 };
 
-export type CascadeHitItem = {
+export type CascadeHitPanelEntry = {
+  cascade: number;
   symbol: SymbolId;
   count: number;
-};
-
-export type CascadeHitPanel = {
-  cascade: number;
-  items: CascadeHitItem[];
   winMultiplier: number;
   multiplierLabel: string | null;
 };
@@ -49,7 +45,7 @@ export type PresentationSnapshot = {
   chain: number;
   chaosEnergy: number;
   featureLabel: string | null;
-  hitPanel: CascadeHitPanel | null;
+  hitPanel: CascadeHitPanelEntry[];
   featureVfx?: FeatureVfxProfile | null;
   error: string | null;
 };
@@ -81,7 +77,7 @@ const EMPTY_SNAPSHOT: PresentationSnapshot = {
   chain: 0,
   chaosEnergy: 0,
   featureLabel: null,
-  hitPanel: null,
+  hitPanel: [],
   featureVfx: null,
   error: null
 };
@@ -117,7 +113,12 @@ function formatMultiplierLabel(cascade: PlaybackCascade): string | null {
   return values.map((value) => `${value}x`).join(' + ');
 }
 
-function createHitPanel(cascade: PlaybackCascade, cascadeIndex: number, winMultiplier: number): CascadeHitPanel {
+function prependHitPanelEntry(entries: CascadeHitPanelEntry[], entry: CascadeHitPanelEntry | null): CascadeHitPanelEntry[] {
+  if (!entry) return entries;
+  return [entry, ...entries].slice(0, 5);
+}
+
+function createHitPanelEntry(cascade: PlaybackCascade, cascadeIndex: number, winMultiplier: number): CascadeHitPanelEntry | null {
   const counts = new Map<SymbolId, number>();
 
   for (const position of cascade.removedCells) {
@@ -131,12 +132,14 @@ function createHitPanel(cascade: PlaybackCascade, cascadeIndex: number, winMulti
     .sort((a, b) =>
       b.count - a.count
       || HIT_PANEL_SYMBOL_ORDER.indexOf(a.symbol) - HIT_PANEL_SYMBOL_ORDER.indexOf(b.symbol)
-    )
-    .slice(0, 5);
+    );
+  const primary = items.find((item) => item.symbol !== 'multiplier') ?? items[0];
+  if (!primary) return null;
 
   return {
     cascade: cascadeIndex + 1,
-    items,
+    symbol: primary.symbol,
+    count: primary.count,
     winMultiplier: Math.max(0, winMultiplier),
     multiplierLabel: formatMultiplierLabel(cascade)
   };
@@ -200,10 +203,11 @@ export class SpinPresentationMachine {
           if (meta) {
             const previousWin = this.snapshot.win;
             const chainLabel = formatChainLabel(meta.chain);
+            const entry = createHitPanelEntry(cascade, index, meta.winAfter - previousWin);
             this.patch({
               chain: meta.chain,
               featureLabel: formatCascadeFeedback(cascade, chainLabel),
-              hitPanel: createHitPanel(cascade, index, meta.winAfter - previousWin)
+              hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, entry)
             });
           }
         },
@@ -243,7 +247,7 @@ export class SpinPresentationMachine {
     const featureVfx = withFeatureSpatialProfile(baseVfx, feature.sequence);
 
     this.transition(state);
-          this.patch({ featureLabel: feature.label, featureVfx });
+    this.patch({ featureLabel: feature.label, featureVfx });
     this.emitAudio([cueForFeature(featureVfx)]);
     await this.board.playSequence(feature.sequence, {
       motionScale,
@@ -251,7 +255,9 @@ export class SpinPresentationMachine {
         onCascadeStart: (cascade, index) => {
           const previousWin = this.snapshot.win;
           const sequenceWin = feature.sequence.cascades.length === 1 ? feature.winAfter - previousWin : 0;
-          this.patch({ hitPanel: createHitPanel(cascade, index, sequenceWin) });
+          this.patch({
+            hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, createHitPanelEntry(cascade, index, sequenceWin))
+          });
         }
       }
     });
@@ -303,7 +309,9 @@ export class SpinPresentationMachine {
               onCascadeStart: (cascade, index) => {
                 const previousWin = this.snapshot.win;
                 const sequenceWin = round.sequence.cascades.length === 1 ? round.winAfter - previousWin : 0;
-                this.patch({ hitPanel: createHitPanel(cascade, index, sequenceWin) });
+                this.patch({
+                  hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, createHitPanelEntry(cascade, index, sequenceWin))
+                });
               }
             }
           });
@@ -338,7 +346,9 @@ export class SpinPresentationMachine {
               onCascadeStart: (cascade, index) => {
                 const previousWin = this.snapshot.win;
                 const sequenceWin = round.sequence.cascades.length === 1 ? round.winAfter - previousWin : 0;
-                this.patch({ hitPanel: createHitPanel(cascade, index, sequenceWin) });
+                this.patch({
+                  hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, createHitPanelEntry(cascade, index, sequenceWin))
+                });
               }
             }
           });
