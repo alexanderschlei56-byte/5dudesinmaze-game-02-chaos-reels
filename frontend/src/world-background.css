@@ -9,8 +9,47 @@
   background-repeat: no-repeat, no-repeat, no-repeat !important;
 }
 
-.game-shell::before,
-.game-shell::after,
+.game-shell::before {
+  content: "" !important;
+  position: absolute !important;
+  z-index: 0 !important;
+  inset: -2.5% !important;
+  display: block !important;
+  pointer-events: none !important;
+  opacity: .34 !important;
+  background-image: var(--chaos-world-image, none) !important;
+  background-position: center !important;
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+  mix-blend-mode: screen;
+  filter: saturate(1.08) contrast(1.03);
+  animation: world-drift 22s ease-in-out infinite;
+}
+
+.game-shell::after {
+  content: "" !important;
+  position: absolute !important;
+  z-index: 0 !important;
+  inset: 0 !important;
+  display: block !important;
+  pointer-events: none !important;
+  opacity: .52 !important;
+  background-image:
+    radial-gradient(circle at 34% 12%, rgba(163, 255, 80, .24) 0 1px, transparent 2px),
+    radial-gradient(circle at 74% 22%, rgba(255, 246, 158, .18) 0 1px, transparent 2px),
+    radial-gradient(circle at 58% 70%, rgba(177, 76, 255, .2) 0 1px, transparent 2px),
+    radial-gradient(ellipse at 50% 78%, rgba(102, 255, 38, .16), transparent 34%),
+    linear-gradient(115deg, transparent 0 44%, rgba(129, 255, 57, .12) 48%, transparent 53% 100%) !important;
+  background-size: 180px 180px, 240px 240px, 210px 210px, 100% 100%, 180% 180% !important;
+  background-position: 0 0, 30px 90px, 110px 20px, center, 50% 50% !important;
+  mix-blend-mode: screen;
+  animation: world-energy 16s linear infinite, world-lightning 5.8s ease-in-out infinite;
+}
+
+.playfield {
+  z-index: 1;
+}
+
 .board-frame::before,
 .board-frame::after {
   display: none !important;
@@ -21,4 +60,28 @@
   background: transparent !important;
   box-shadow: none !important;
   border-radius: 0 !important;
+}
+
+@keyframes world-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.012); opacity: .28; }
+  50% { transform: translate3d(-1.1%, .7%, 0) scale(1.035); opacity: .42; }
+}
+
+@keyframes world-energy {
+  from { background-position: 0 0, 30px 90px, 110px 20px, center, 50% 50%; }
+  to { background-position: 180px 120px, -90px 250px, 310px -140px, center, 82% 18%; }
+}
+
+@keyframes world-lightning {
+  0%, 70%, 100% { opacity: .42; filter: saturate(1); }
+  72% { opacity: .66; filter: saturate(1.18) brightness(1.05); }
+  75% { opacity: .48; filter: saturate(1.04); }
+  78% { opacity: .62; filter: saturate(1.14) brightness(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-shell::before,
+  .game-shell::after {
+    animation: none !important;
+  }
 }

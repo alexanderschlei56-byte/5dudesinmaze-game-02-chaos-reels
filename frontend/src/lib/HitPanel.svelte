@@ -112,41 +112,43 @@
     position: absolute;
     z-index: 1;
     left: 49%;
-    top: 17.8%;
-    width: 24.5%;
-    aspect-ratio: 2.75;
+    top: 17.5%;
+    width: 21%;
+    aspect-ratio: 2.85;
     border-radius: 50%;
     pointer-events: none;
-    opacity: .76;
+    opacity: .42;
     mix-blend-mode: screen;
-    clip-path: ellipse(49% 37% at 50% 50%);
+    clip-path: ellipse(50% 39% at 50% 50%);
     background:
-      radial-gradient(ellipse at center, rgba(242, 255, 164, .58) 0 10%, rgba(154, 255, 112, .46) 15%, rgba(34, 207, 38, .18) 40%, transparent 72%),
-      conic-gradient(from 0deg, rgba(154, 255, 112, 0), rgba(154, 255, 112, .76), rgba(14, 142, 26, .16), rgba(242, 255, 164, .58), rgba(154, 255, 112, 0));
-    filter: blur(.2px) drop-shadow(0 0 5px rgba(154, 255, 112, .46)) drop-shadow(0 0 10px rgba(154, 255, 112, .26));
-    transform: translate(-50%, -50%) rotate(0deg);
-    animation: portal-spin 2.9s linear infinite, portal-pulse 1.9s ease-in-out infinite;
+      radial-gradient(ellipse at center, transparent 0 37%, rgba(218, 255, 150, .46) 41%, rgba(112, 255, 55, .14) 48%, transparent 58%),
+      repeating-conic-gradient(from 0deg, rgba(201, 255, 140, .36) 0deg 14deg, transparent 15deg 44deg);
+    filter: blur(.35px) drop-shadow(0 0 4px rgba(142, 255, 82, .35));
+    transform: translate(-50%, -50%) scaleX(1);
+    animation: portal-shimmer 2.8s ease-in-out infinite;
   }
 
   .hit-panel-portal-vortex::before,
   .hit-panel-portal-vortex::after {
     content: "";
     position: absolute;
-    inset: 10%;
+    inset: 15% 11%;
     border-radius: 50%;
     pointer-events: none;
   }
 
   .hit-panel-portal-vortex::before {
-    border: 2px solid rgba(242, 255, 164, .48);
-    filter: blur(.5px);
-    animation: portal-ring 1.35s ease-out infinite;
+    border-top: 2px solid rgba(234, 255, 160, .38);
+    border-bottom: 1px solid rgba(83, 255, 44, .22);
+    transform: rotate(-4deg);
+    animation: portal-scan 2.2s ease-in-out infinite;
   }
 
   .hit-panel-portal-vortex::after {
-    inset: 22%;
-    background: radial-gradient(circle, rgba(255, 255, 220, .95), rgba(154, 255, 112, .44) 38%, transparent 68%);
-    animation: portal-core 1.1s ease-in-out infinite;
+    inset: 34% 18%;
+    background: linear-gradient(90deg, transparent, rgba(234, 255, 160, .44), transparent);
+    filter: blur(2px);
+    animation: portal-glint 2.6s ease-in-out infinite;
   }
 
   .hit-panel-content {
@@ -289,23 +291,20 @@
     filter: none;
   }
 
-  @keyframes portal-spin {
-    to { transform: translate(-50%, -50%) rotate(360deg); }
+  @keyframes portal-shimmer {
+    0%, 100% { opacity: .3; transform: translate(-50%, -50%) scaleX(.98) scaleY(.95); }
+    50% { opacity: .52; transform: translate(-50%, -50%) scaleX(1.03) scaleY(1.02); }
   }
 
-  @keyframes portal-pulse {
-    0%, 100% { opacity: .62; filter: blur(.2px) drop-shadow(0 0 4px rgba(154, 255, 112, .42)) drop-shadow(0 0 8px rgba(154, 255, 112, .22)); }
-    50% { opacity: .84; filter: blur(.2px) drop-shadow(0 0 7px rgba(154, 255, 112, .6)) drop-shadow(0 0 14px rgba(154, 255, 112, .34)); }
+  @keyframes portal-scan {
+    0%, 100% { opacity: .24; transform: rotate(-5deg) translateY(0); }
+    50% { opacity: .66; transform: rotate(3deg) translateY(4%); }
   }
 
-  @keyframes portal-ring {
-    0% { transform: scale(.56); opacity: .85; }
-    100% { transform: scale(1.28); opacity: 0; }
-  }
-
-  @keyframes portal-core {
-    0%, 100% { transform: scale(.85); opacity: .7; }
-    50% { transform: scale(1.08); opacity: 1; }
+  @keyframes portal-glint {
+    0%, 100% { opacity: 0; transform: translateX(-22%) scaleX(.55); }
+    45%, 58% { opacity: .5; transform: translateX(0) scaleX(1); }
+    80% { opacity: 0; transform: translateX(24%) scaleX(.7); }
   }
 
   @media (prefers-reduced-motion: reduce) {
