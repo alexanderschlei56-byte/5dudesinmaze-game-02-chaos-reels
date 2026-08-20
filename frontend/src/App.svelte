@@ -330,7 +330,10 @@
     <div class="hit-panel-slot">
       <HitPanel hitPanel={presentation.hitPanel} bet={currentBetDisplay()} formatAmount={formatMoney} />
     </div>
-    <div class="board-frame"><BoardStage bind:this={boardStage} initialBoard={FULL_CHAOS_PRESENTATION.base.sequence.initialBoard} /></div>
+    <div class="board-frame">
+      <BoardStage bind:this={boardStage} initialBoard={FULL_CHAOS_PRESENTATION.base.sequence.initialBoard} />
+      <span class="board-portal-vortex" aria-hidden="true"></span>
+    </div>
   </section>
 
   <footer class="hud">
