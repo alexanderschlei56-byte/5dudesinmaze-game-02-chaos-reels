@@ -48,7 +48,7 @@
     chain: 0,
     chaosEnergy: 0,
     featureLabel: null,
-    hitPanel: null,
+    hitPanel: [],
     featureVfx: null,
     error: null
   };
