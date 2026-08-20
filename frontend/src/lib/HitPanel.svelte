@@ -47,6 +47,7 @@
 
 <aside class:empty={hitPanel.length === 0} class="hit-panel" aria-label="Current hit information">
   <img class="hit-panel-frame" src="/assets/ui/hit-panel-frame.webp?v=20260818-212917" alt="" draggable="false" />
+  <span class="hit-panel-portal-vortex" aria-hidden="true"></span>
   <div class="hit-panel-content">
     <div class="hit-panel-title">
       <span>{hitPanel.length > 0 ? `HITS ${hitPanel.length}` : 'HITS'}</span>
@@ -100,14 +101,57 @@
   .hit-panel-frame {
     position: absolute;
     inset: 0;
+    z-index: 0;
     width: 100%;
     height: 100%;
     object-fit: contain;
     user-select: none;
   }
 
+  .hit-panel-portal-vortex {
+    position: absolute;
+    z-index: 1;
+    left: 49%;
+    top: 17.8%;
+    width: 24.5%;
+    aspect-ratio: 2.75;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: .76;
+    mix-blend-mode: screen;
+    clip-path: ellipse(49% 37% at 50% 50%);
+    background:
+      radial-gradient(ellipse at center, rgba(242, 255, 164, .58) 0 10%, rgba(154, 255, 112, .46) 15%, rgba(34, 207, 38, .18) 40%, transparent 72%),
+      conic-gradient(from 0deg, rgba(154, 255, 112, 0), rgba(154, 255, 112, .76), rgba(14, 142, 26, .16), rgba(242, 255, 164, .58), rgba(154, 255, 112, 0));
+    filter: blur(.2px) drop-shadow(0 0 5px rgba(154, 255, 112, .46)) drop-shadow(0 0 10px rgba(154, 255, 112, .26));
+    transform: translate(-50%, -50%) rotate(0deg);
+    animation: portal-spin 2.9s linear infinite, portal-pulse 1.9s ease-in-out infinite;
+  }
+
+  .hit-panel-portal-vortex::before,
+  .hit-panel-portal-vortex::after {
+    content: "";
+    position: absolute;
+    inset: 10%;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .hit-panel-portal-vortex::before {
+    border: 2px solid rgba(242, 255, 164, .48);
+    filter: blur(.5px);
+    animation: portal-ring 1.35s ease-out infinite;
+  }
+
+  .hit-panel-portal-vortex::after {
+    inset: 22%;
+    background: radial-gradient(circle, rgba(255, 255, 220, .95), rgba(154, 255, 112, .44) 38%, transparent 68%);
+    animation: portal-core 1.1s ease-in-out infinite;
+  }
+
   .hit-panel-content {
     position: absolute;
+    z-index: 2;
     inset: 20.5% 15% 11.5% 18%;
     display: flex;
     flex-direction: column;
@@ -243,5 +287,32 @@
     border-radius: 50%;
     background: radial-gradient(circle, rgba(154, 255, 112, .22), rgba(177, 76, 255, .18) 52%, transparent 58%);
     filter: none;
+  }
+
+  @keyframes portal-spin {
+    to { transform: translate(-50%, -50%) rotate(360deg); }
+  }
+
+  @keyframes portal-pulse {
+    0%, 100% { opacity: .62; filter: blur(.2px) drop-shadow(0 0 4px rgba(154, 255, 112, .42)) drop-shadow(0 0 8px rgba(154, 255, 112, .22)); }
+    50% { opacity: .84; filter: blur(.2px) drop-shadow(0 0 7px rgba(154, 255, 112, .6)) drop-shadow(0 0 14px rgba(154, 255, 112, .34)); }
+  }
+
+  @keyframes portal-ring {
+    0% { transform: scale(.56); opacity: .85; }
+    100% { transform: scale(1.28); opacity: 0; }
+  }
+
+  @keyframes portal-core {
+    0%, 100% { transform: scale(.85); opacity: .7; }
+    50% { transform: scale(1.08); opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hit-panel-portal-vortex,
+    .hit-panel-portal-vortex::before,
+    .hit-panel-portal-vortex::after {
+      animation: none !important;
+    }
   }
 </style>
