@@ -10,6 +10,9 @@ import zstandard
 
 
 MAX_WEIGHT = (1 << 64) - 1
+# https://stake-engine.com/docs/math/math-file-format
+MAX_BOOK_BYTES = 1 << 20
+MAX_COMPRESSED_BYTES = (1 << 32) - 1
 BOOKS_FILE = 'books_BASE.jsonl.zst'
 WEIGHTS_FILE = 'lookUpTable_BASE_0.csv'
 
@@ -30,8 +33,8 @@ def parse_row(line, line_number, previous_id, max_payout):
     payout = row.get('payoutMultiplier')
     events = row.get('events')
 
-    require(type(book_id) is int and book_id >= 0 and book_id > previous_id,
-            'IDs must be non-negative integers in increasing order')
+    require(type(book_id) is int and 0 <= book_id <= MAX_WEIGHT and book_id > previous_id,
+            'IDs must be uint64 integers in increasing order')
     require(type(weight) is int and 0 <= weight <= MAX_WEIGHT, 'weight must be a uint64')
     require(type(payout) is int and 0 <= payout <= max_payout and payout % 10 == 0,
             'payout must be in Stake 0.10× steps within the supplied cap')
@@ -50,7 +53,7 @@ def parse_row(line, line_number, previous_id, max_payout):
     return json.loads(line), book_id, weight, payout
 
 
-def write_package(source, output, max_payout):
+def write_package(source, output, max_payout, *, release=False):
     if type(max_payout) is not int or max_payout <= 0 or max_payout % 10:
         raise ValueError('The shared max payout must be a positive integer at Stake precision')
     if output.exists():
@@ -60,6 +63,7 @@ def write_package(source, output, max_payout):
         staging = Path(temporary)
         previous_id, total_weight, weighted_payout = -1, 0, 0
         count = 0
+        max_paid_payout = 0
 
         with (source.open(encoding='utf-8') as rows,
               (staging / WEIGHTS_FILE).open('w', encoding='utf-8', newline='\n') as weights,
@@ -73,13 +77,25 @@ def write_package(source, output, max_payout):
                     raise ValueError('Sum of weights exceeds uint64')
                 weighted_payout += weight * payout
                 count += 1
+                if weight > 0:
+                    max_paid_payout = max(max_paid_payout, payout)
 
                 book = {'id': book_id, 'payoutMultiplier': payout, 'events': row['events']}
-                books.write((json.dumps(book, separators=(',', ':'), allow_nan=False) + '\n').encode('utf-8'))
+                payload = json.dumps(book, separators=(',', ':'), allow_nan=False).encode('utf-8')
+                if len(payload) > MAX_BOOK_BYTES:
+                    raise ValueError(f'Book line {line_number}: uncompressed Book exceeds 1 MiB')
+                books.write(payload + b'\n')
                 weights.write(f'{book_id},{weight},{payout}\n')
 
+        if (staging / BOOKS_FILE).stat().st_size > MAX_COMPRESSED_BYTES:
+            raise ValueError('Compressed Books file exceeds the Stake 4 GiB minus one byte limit')
         if not total_weight:
             raise ValueError('The package needs at least one outcome with positive weight')
+        if not weighted_payout:
+            raise ValueError('At least one positive-weight outcome must pay a nonzero amount')
+        # The title targets 96.0%; the pinned SDK flags RTP above 96.7% in its guardrails.
+        if release and not (96 * total_weight <= weighted_payout and 10 * weighted_payout <= 967 * total_weight):
+            raise ValueError('Release BASE weighted RTP must be between 96.0% and 96.7%')
 
         manifest = {'modes': [{'name': 'BASE', 'cost': 1, 'events': BOOKS_FILE, 'weights': WEIGHTS_FILE}]}
         (staging / 'index.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
@@ -97,7 +113,12 @@ def write_package(source, output, max_payout):
             output.rmdir()
             raise
 
-    return {'outcomes': count, 'totalWeight': total_weight, 'weightedRtp': str(Decimal(weighted_payout) / (total_weight * 100))}
+    return {
+        'outcomes': count,
+        'totalWeight': total_weight,
+        'weightedRtp': str(Decimal(weighted_payout) / (total_weight * 100)),
+        'maxPaidPayoutMultiplier': max_paid_payout,
+    }
 
 
 def main():
@@ -105,8 +126,9 @@ def main():
     parser.add_argument('input', type=Path, help='ordered JSONL of settled, weighted books')
     parser.add_argument('output', type=Path, help='a new directory for Stake upload files')
     parser.add_argument('--max-payout', required=True, type=int, help='shared Math cap in integer book units')
+    parser.add_argument('--release', action='store_true', help='enforce the Stake Studio RTP range')
     args = parser.parse_args()
-    print(json.dumps(write_package(args.input, args.output, args.max_payout)))
+    print(json.dumps(write_package(args.input, args.output, args.max_payout, release=args.release)))
 
 
 if __name__ == '__main__':

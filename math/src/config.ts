@@ -101,9 +101,9 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// The post-Scatter calibration uses the event payout factor to target 96.00%
-// settled RTP while preserving the cluster paytable and feature trigger rates.
-export const CHAOS_EVENT_PAYOUT_SCALE = 15.00;
+// The v0.3.1 100M interval missed the 96.00% settled target by 0.004008 pp.
+// The measured paired slope supports a 0.17 event-factor correction.
+export const CHAOS_EVENT_PAYOUT_SCALE = 15.17;
 
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
 export const CHAOS_RUN_STARTING_LIVES = 3;

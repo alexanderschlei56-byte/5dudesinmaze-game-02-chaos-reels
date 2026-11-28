@@ -20,14 +20,25 @@ Each cluster's settled contribution is the difference between consecutive settle
 
 `npm --prefix frontend run build:books` builds the offline export CLI in `frontend/dist-books-export/`. The CLI accepts a JSONL list of approved seed weights. Each line contains an increasing safe integer `id`, the exact Math `seed` and a base-10 integer `weight` encoded as a string. The exporter applies the built-in settlement rule and validates every generated Book against the production decoder.
 
+`publishing/prepare-seed-weights.mjs` prepares a fixed independent BASE seed pool. It keeps equal conditional weights for ordinary paid results, anchors the maximum win to the frequency observed in the matching Math validation, and distributes the remaining weight across losing Books. It reports the final paid hit and maximum-win probabilities alongside weighted RTP.
+
 ```bash
+npm --prefix math run build
+node publishing/prepare-seed-weights.mjs \
+  --validation settled-100m.json \
+  --seed-prefix chaos-reels-release-base-v1 \
+  --spins 1000000 \
+  --output seed-weights.jsonl
+
 node frontend/dist-books-export/export-books.mjs \
   --input seed-weights.jsonl \
   --output settled-books.jsonl
 
 .vendor/stake-math-sdk/env/bin/python publishing/stake_package.py \
   settled-books.jsonl stake-upload \
-  --max-payout 1000000
+  --max-payout 1000000 --release
 ```
 
 The target directory contains `index.json`, the Zstandard-compressed Books and the headerless weighted lookup CSV. The writer reports weighted RTP in decimal form. The release owner must verify the produced files with the Stake Math SDK and approved Studio launch configuration before upload.
+
+Set `VITE_CHAOS_REELS_BASE_RTP_PERCENT` to the audited package RTP as a percentage for the paired frontend build. The UI displays it when the RGS jurisdiction permits disclosure.

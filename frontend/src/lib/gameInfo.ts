@@ -15,6 +15,10 @@ import { NORMAL_SYMBOLS } from '../../../math/src/types.js';
 export const MAX_WIN = MAX_WIN_MULTIPLIER;
 export const BOARD_LABEL = `${BOARD_SIZE}×${BOARD_SIZE}`;
 export const MIN_CLUSTER = MIN_CLUSTER_SIZE;
+const configuredRtp = Number(import.meta.env.VITE_CHAOS_REELS_BASE_RTP_PERCENT);
+export const VERIFIED_BASE_RTP = Number.isFinite(configuredRtp) && configuredRtp > 0 && configuredRtp <= 100
+  ? configuredRtp
+  : null;
 
 export const CLUSTER_BUCKET_LABELS = PAYTABLE_BUCKETS.map((size, index) => {
   const nextSize = PAYTABLE_BUCKETS[index + 1];

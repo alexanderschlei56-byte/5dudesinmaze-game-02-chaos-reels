@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 import zstandard
 
@@ -30,7 +31,7 @@ class StakePackageTests(TestCase):
     def test_manifest_books_and_lut_agree(self):
         self.write_books(book(2, 0, 9), book(4, 130, 1))
         report = write_package(self.source, self.output, 1_000_000)
-        self.assertEqual(report, {'outcomes': 2, 'totalWeight': 10, 'weightedRtp': '0.13'})
+        self.assertEqual(report, {'outcomes': 2, 'totalWeight': 10, 'weightedRtp': '0.13', 'maxPaidPayoutMultiplier': 130})
 
         manifest = json.loads((self.output / 'index.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['modes'], [{'name': 'BASE', 'cost': 1, 'events': BOOKS_FILE, 'weights': WEIGHTS_FILE}])
@@ -63,3 +64,30 @@ class StakePackageTests(TestCase):
         with self.assertRaisesRegex(ValueError, 'in increasing order'):
             write_package(self.source, self.output, 1_000_000)
         self.assertFalse(self.output.exists())
+
+    def test_provider_size_and_paid_outcome_rules(self):
+        self.write_books(book(0, 0, 1), book(1, 130, 0))
+        with self.assertRaisesRegex(ValueError, 'positive-weight outcome must pay'):
+            write_package(self.source, self.output, 1_000_000)
+        self.assertFalse(self.output.exists())
+
+        self.write_books(book(0, 130, 1))
+        with patch('stake_package.MAX_BOOK_BYTES', 8):
+            with self.assertRaisesRegex(ValueError, 'uncompressed Book exceeds'):
+                write_package(self.source, self.output, 1_000_000)
+        with patch('stake_package.MAX_COMPRESSED_BYTES', 8):
+            with self.assertRaisesRegex(ValueError, 'Compressed Books file exceeds'):
+                write_package(self.source, self.output, 1_000_000)
+        self.assertFalse(self.output.exists())
+
+    def test_release_mode_uses_exact_weighted_rtp_bounds(self):
+        self.write_books(book(0, 0, 41), book(1, 100, 959))
+        with self.assertRaisesRegex(ValueError, 'weighted RTP must be between'):
+            write_package(self.source, self.output, 1_000_000, release=True)
+        self.write_books(book(0, 0, 32), book(1, 100, 968))
+        with self.assertRaisesRegex(ValueError, 'weighted RTP must be between'):
+            write_package(self.source, self.output, 1_000_000, release=True)
+        self.assertFalse(self.output.exists())
+        self.write_books(book(0, 0, 4), book(1, 100, 96))
+        report = write_package(self.source, self.output, 1_000_000, release=True)
+        self.assertEqual(report['weightedRtp'], '0.96')

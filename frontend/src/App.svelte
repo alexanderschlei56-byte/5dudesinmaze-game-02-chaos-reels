@@ -23,6 +23,7 @@
   import { fetchStakeReplay, isStakeReplayLaunch, parseStakeReplayLaunch, type StakeReplayLaunch } from './lib/stakeReplay';
   import { StakeGameSession } from './lib/stakeSession';
   import { CHAOS_REELS_ORDERED_EVENT_CONTRACT_VERSION } from './lib/stakeEvents';
+  import { formatStakeMoney } from './lib/money';
   import type { PresentationSnapshot, BoardPlaybackPort } from './lib/stateMachine';
   import { SpinPresentationMachine } from './lib/stateMachine';
   import {
@@ -32,7 +33,8 @@
     MAX_WIN,
     PAYTABLE,
     RULES,
-    SCATTER_PAYTABLE
+    SCATTER_PAYTABLE,
+    VERIFIED_BASE_RTP
   } from './lib/gameInfo';
   type BoardStageApi = BoardPlaybackPort & {
     playSequence: (sequence: PlaybackSequence, options?: PlaybackOptions) => Promise<void>;
@@ -126,20 +128,7 @@
   }
 
   function formatMoney(amount: number): string {
-    if (currency === 'XGC' || currency === 'XSC') {
-      const number = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      return `${number.format(amount)} ${currency.slice(1)}`;
-    }
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency,
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      }).format(amount);
-    } catch {
-      return `${amount.toFixed(2)} ${currency}`;
-    }
+    return formatStakeMoney(amount, currency);
   }
 
   function formatWin(multiple: number): string {
@@ -452,6 +441,9 @@
 
         {#if infoTab === 'rules'}
           <dl class="facts">
+            {#if jurisdiction?.displayRTP && VERIFIED_BASE_RTP !== null}
+              <div><dt>Return to player</dt><dd>{VERIFIED_BASE_RTP.toFixed(2)}%</dd></div>
+            {/if}
             <div><dt>Max win</dt><dd>{MAX_WIN.toLocaleString()}×</dd></div>
             <div><dt>Board</dt><dd>{BOARD_LABEL}</dd></div>
             <div><dt>Connection</dt><dd>{connectionMode}</dd></div>
@@ -465,6 +457,10 @@
           <div class="chain-list">
             {#each CHAIN_MULTIPLIERS as item}<span>C{item.cascade}: <strong>{item.multiplier}×</strong></span>{/each}
           </div>
+          <h3>Controls</h3>
+          <p class="muted-copy">Use − and + to adjust the {social ? 'play amount' : 'bet'}. Spin starts a round. Fast shortens the animation. Sound manages audio.</p>
+          <h3>General disclaimer</h3>
+          <p class="muted-copy">A malfunction voids all wins and plays. Keep a stable internet connection. If disconnected, reload to finish the current round. Expected return is calculated over many plays. The board and reels are illustrations. The remote game server determines and settles winnings. CHAOS REELS™ © 2026 5DUDESinMAZE.</p>
         {:else if infoTab === 'paytable'}
           <p class="muted-copy">Cluster wins are shown as multiples of the {social ? 'base play amount' : 'base bet'}, before chain and special multipliers.</p>
           <div class="paytable-wrap">

@@ -31,6 +31,12 @@ The approved rounding rule can add at most 0.05× per outcome with a nonzero raw
 
 Math v0.3.1 sets `CHAOS_EVENT_PAYOUT_SCALE` to 15.00. This is the isolated calibration knob used to preserve the cluster paytable and feature trigger rates. It increases Chaos Event payouts, including Overcharge and Chaos Events nested under CHAOS CORE. Validation uses the independent `chaos-reels-settled-100m-v3-0..99` seed set and records the settled RTP interval, paid win bands and natural maximum-win occurrences. The weighted release LUT and its associated Books require their own validation.
 
+The 100M check reported 95.8795023% settled RTP with a 95% interval of 95.7630126%–95.9959920%. The paid hit rate was 22.103585%. Paid wins of at least 250× occurred in 0.009216% of spins. One paid outcome reached 10,000× at seed `chaos-reels-settled-100m-v3-33:475689`. [v0.3.1 validation jobs](https://github.com/alexanderschlei56-byte/5dudesinmaze-game-02-chaos-reels/actions/runs/46190443401)
+
+### v0.3.2 correction
+
+The interval at scale 15.00 ends 0.004008 percentage points below the target. Applying the paired estimate of about 0.724 percentage points per event-scale unit gives an isolated correction of 0.17, to scale **15.17**. The independent holdout uses `chaos-reels-settled-100m-v4-0..99`. It uses the same approved settlement rule, cluster paytable, cap and feature trigger parameters.
+
 ## Client and assets
 
 The production build requires a Stake launch or an anonymous public replay launch. Its normal entry point excludes the deterministic sandbox transport. A lost play response holds the round and requires reauthentication. The client restores any committed round before enabling another spin. It validates RGS and Book multiplier units and checks the final payout against the shared Math cap before playback.

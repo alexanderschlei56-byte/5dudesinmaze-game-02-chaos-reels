@@ -2,6 +2,7 @@ import { AnimationController } from '../src/lib/animation/AnimationController';
 import { planCascadeMotion } from '../src/lib/animation/boardMotion';
 import { getWinPresentationProfile, WIN_PRESENTATION_THRESHOLDS } from '../src/lib/animation/winPresentation';
 import { createMockRgsTransport } from '../src/lib/mockRgs';
+import { formatStakeMoney } from '../src/lib/money';
 import type { Board, PlaybackOptions, PlaybackSequence } from '../src/lib/outcome';
 import { parseRgsRound, resolvePaidLaunch, StakeRgsClient, type StakeLaunchParams } from '../src/lib/rgs';
 import { StakeGameSession } from '../src/lib/stakeSession';
@@ -17,6 +18,10 @@ const launch: StakeLaunchParams = {
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Integration smoke assertion failed: ${message}`);
 }
+
+assert(formatStakeMoney(0.01 * 0.1, 'USD', 'en-US') === '$0.001', 'A sub-cent payout must remain visible');
+assert(formatStakeMoney(1, 'USD', 'en-US') === '$1.00', 'Whole USD amounts retain two digits');
+assert(formatStakeMoney(0.001, 'XGC', 'en-US') === '0.001 GC', 'Social amounts retain precision and their unit');
 
 function emptyBoard(): Board {
   return Array.from({ length: 7 }, () => Array.from({ length: 7 }, () => null));
