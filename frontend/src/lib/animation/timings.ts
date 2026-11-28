@@ -27,6 +27,17 @@ export const DEFAULT_ANIMATION_TIMINGS: Readonly<AnimationTimings> = Object.free
   betweenCascades: 110
 });
 
+export const REDUCED_MOTION_TIMINGS: Readonly<AnimationTimings> = Object.freeze({
+  initialDrop: 100,
+  matchGlow: 120,
+  explosion: 125,
+  clear: 0,
+  gravity: 55,
+  refill: 100,
+  chainUpdate: 70,
+  betweenCascades: 55
+});
+
 export function resolveAnimationTimings(
   overrides: Partial<AnimationTimings> = {}
 ): AnimationTimings {

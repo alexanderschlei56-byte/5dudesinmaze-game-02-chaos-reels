@@ -32,7 +32,7 @@ The frontend adapter expects runtime metadata around the event array:
 
 `mode` identifies the game mode used for the play request.
 
-`payoutMultiplier` uses Stake's integer multiplier scale. CHAOS REELS v1 validates it as `round(totalWin × 100)`.
+The book envelope stores `payoutMultiplier` in integer hundredths of the base bet. CHAOS REELS v1 validates it as `round(totalWin × 100)`. Stake's wallet and public replay API responses express the multiplier in decimal bet multiples. The frontend converts these responses to book units before validating the events. A payout of 8.20× arrives as `8.2` on the API and is stored as `820` in the book envelope.
 
 ## Event rules
 
@@ -183,7 +183,7 @@ The adapter additionally verifies:
 payoutMultiplier == round(totalWin × 100)
 ```
 
-The 10,000× hard cap remains enforced by the math/RGS outcome. The frontend only displays `capped` and the supplied final win.
+The math/RGS outcome enforces the 10,000× hard cap. Before playback, the frontend validates the envelope, cumulative wins, final win and `capped` flag against the configured math cap. It displays the supplied values after validation.
 
 ## Replay identity
 

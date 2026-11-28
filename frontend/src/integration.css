@@ -129,6 +129,38 @@
   font-size: 10px;
 }
 
+.connection-notice {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  z-index: 10;
+  width: min(22rem, 90%);
+  padding: 1rem;
+  transform: translate(-50%, -50%);
+  color: #fff3f9;
+  background: #21142a;
+  border: 2px solid #db80b1;
+  border-radius: .65rem;
+  text-align: center;
+  box-shadow: 0 .5rem 2rem #07040d;
+}
+
+.connection-notice p {
+  margin: 0 0 .7rem;
+  overflow-wrap: anywhere;
+}
+
+.connection-notice button {
+  min-height: 44px;
+  padding: .4rem .85rem;
+  border: 2px solid #b792f7;
+  border-radius: .4rem;
+  background: #42246a;
+  color: white;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 @media (max-width: 420px) {
   .integration-panel {
     inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);

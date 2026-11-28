@@ -1,3 +1,4 @@
+import { MAX_WIN_MULTIPLIER } from '../../../math/src/config.js';
 import {
   PLAYBACK_MULTIPLIER_VALUES,
   assertBoard,
@@ -21,6 +22,7 @@ import {
 
 export const CHAOS_REELS_EVENT_CONTRACT_VERSION = '1';
 export const STAKE_PAYOUT_MULTIPLIER_SCALE = 100;
+const MAX_BOOK_PAYOUT_MULTIPLIER = MAX_WIN_MULTIPLIER * STAKE_PAYOUT_MULTIPLIER_SCALE;
 
 export type StakeRoundEnvelope = {
   roundId: string;
@@ -117,6 +119,13 @@ function numberField(record: Record<string, unknown>, key: string, label: string
   return value;
 }
 
+function winField(record: Record<string, unknown>, key: string, label: string): number {
+  const value = numberField(record, key, label);
+  if (value < 0) throw new Error(`${label}.${key} must be non-negative`);
+  if (value > MAX_WIN_MULTIPLIER) throw new Error(`${label}.${key} exceeds the maximum win`);
+  return value;
+}
+
 function integerField(record: Record<string, unknown>, key: string, label: string): number {
   const value = numberField(record, key, label);
   if (!Number.isInteger(value)) throw new Error(`${label}.${key} must be an integer`);
@@ -207,11 +216,11 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
     }
     const gravity = stringField(record, 'gravity', label) as GravityDirection;
     if (gravity !== 'down' && gravity !== 'up') throw new Error(`${label}.gravity must be down or up`);
-    const winAfter = numberField(record, 'winAfter', label);
+    const winAfter = winField(record, 'winAfter', label);
     const chain = integerField(record, 'chain', label);
     const chaosEnergyAfter = numberField(record, 'chaosEnergyAfter', label);
     const multipliers = optionalMultipliers(record, label);
-    if (winAfter < 0 || chain < 1 || chaosEnergyAfter < 0 || chaosEnergyAfter > 100) {
+    if (chain < 1 || chaosEnergyAfter < 0 || chaosEnergyAfter > 100) {
       throw new Error(`${label} contains invalid cumulative values`);
     }
     return {
@@ -261,9 +270,9 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
   if (type === 'feature_end') {
     const phase = stringField(record, 'phase', label) as FeaturePhase;
     if (!['chaos_event', 'chaos_core', 'chaos_run_round', 'free_spins_round'].includes(phase)) throw new Error(`${label}.phase is unsupported`);
-    const winAfter = numberField(record, 'winAfter', label);
+    const winAfter = winField(record, 'winAfter', label);
     const chaosEnergyAfter = numberField(record, 'chaosEnergyAfter', label);
-    if (winAfter < 0 || chaosEnergyAfter < 0 || chaosEnergyAfter > 100) throw new Error(`${label} has invalid cumulative values`);
+    if (chaosEnergyAfter < 0 || chaosEnergyAfter > 100) throw new Error(`${label} has invalid cumulative values`);
     return {
       index,
       type,
@@ -276,16 +285,18 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
   }
 
   if (type === 'final') {
-    const totalWin = numberField(record, 'totalWin', label);
+    const totalWin = winField(record, 'totalWin', label);
     const finalChaosEnergy = numberField(record, 'finalChaosEnergy', label);
-    if (totalWin < 0 || finalChaosEnergy < 0 || finalChaosEnergy > 100) throw new Error(`${label} has invalid final values`);
+    if (finalChaosEnergy < 0 || finalChaosEnergy > 100) throw new Error(`${label} has invalid final values`);
+    const capped = booleanField(record, 'capped', label);
+    if (capped !== (totalWin === MAX_WIN_MULTIPLIER)) throw new Error(`${label}.capped must match the maximum win`);
     return {
       index,
       type,
       totalWin,
       finalChaosEnergy,
       finalBoard: boardField(record, 'finalBoard', label),
-      capped: booleanField(record, 'capped', label)
+      capped
     };
   }
 
@@ -322,9 +333,10 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
   if (!envelope.roundId.trim()) throw new Error('roundId is required');
   if (!String(envelope.simulationId).trim()) throw new Error('simulationId is required');
   if (!envelope.mode.trim()) throw new Error('mode is required');
-  if (!Number.isInteger(envelope.payoutMultiplier) || envelope.payoutMultiplier < 0) {
+  if (!Number.isSafeInteger(envelope.payoutMultiplier) || envelope.payoutMultiplier < 0) {
     throw new Error('payoutMultiplier must be a non-negative integer');
   }
+  if (envelope.payoutMultiplier > MAX_BOOK_PAYOUT_MULTIPLIER) throw new Error('payoutMultiplier exceeds the maximum win');
   if (!Array.isArray(envelope.events) || envelope.events.length < 2) throw new Error('events must contain spin_start and final');
 
   const events = envelope.events.map((event, index) => parseEvent(event, index));

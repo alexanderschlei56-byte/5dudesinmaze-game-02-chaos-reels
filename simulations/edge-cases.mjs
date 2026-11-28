@@ -53,6 +53,15 @@ for (const seed of replaySeeds) {
   assert.ok(first.totalWin <= MAX_WIN_MULTIPLIER, `Max-win overflow for ${seed}`);
 }
 
+const scatterCoreSeed = "chaos-reels-post-scatter-boards-241309";
+const recordedScatterCore = resolveSpin(scatterCoreSeed, { recordBoards: true });
+const compactScatterCore = resolveSpin(scatterCoreSeed, { recordBoards: false });
+assert.ok(recordedScatterCore.freeSpins?.finalBoard, "Seed must include a recorded Free Spins result");
+assert.equal(recordedScatterCore.chaosCore?.outcome, "wild_burst");
+assert.equal(compactScatterCore.freeSpins?.finalBoard, undefined, "Compact result must omit the Free Spins board");
+assert.equal(compactScatterCore.chaosCoreWin, recordedScatterCore.chaosCoreWin, "CHAOS CORE must use the last Free Spins board in both modes");
+assert.equal(compactScatterCore.totalWin, recordedScatterCore.totalWin, "Recording boards must not change the paid result");
+
 for (let i = 0; i < 5000; i += 1) {
   const result = resolveSpin(`edge-range:${i}`, { recordBoards: false });
   assert.ok(result.totalWin >= 0, `Negative payout at edge-range:${i}`);

@@ -2,14 +2,13 @@
   import { flip } from 'svelte/animate';
   import { fly } from 'svelte/transition';
   import type { SymbolId } from './outcome';
+  import { PUBLIC_ASSETS } from './publicAssets';
   import type { CascadeHitPanelEntry } from './stateMachine';
 
   export let hitPanel: CascadeHitPanelEntry[] = [];
   export let bet = 1;
   export let formatAmount: (amount: number) => string = (amount) => amount.toFixed(2);
 
-  const SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp?v=584068bd';
-  const SCATTER_SYMBOL = '/assets/symbols/scatter-symbol.png?v=20260817-235346';
   const SYMBOL_FRAMES: Record<Exclude<SymbolId, 'scatter'>, { col: number; row: number }> = {
     chaos: { col: 0, row: 0 },
     bomb: { col: 1, row: 0 },
@@ -27,13 +26,13 @@
 
   function symbolStyle(symbol: SymbolId): string {
     if (symbol === 'scatter') {
-      return `background-image: url("${SCATTER_SYMBOL}"); background-size: contain;`;
+      return `background-image: url("${PUBLIC_ASSETS.scatter}"); background-size: contain;`;
     }
 
     const frame = SYMBOL_FRAMES[symbol];
     const x = (frame.col / 5) * 100;
     const y = frame.row * 100;
-    return `background-image: url("${SYMBOL_SHEET}"); background-size: 600% 200%; background-position: ${x}% ${y}%;`;
+    return `background-image: url("${PUBLIC_ASSETS.symbolSheet}"); background-size: 600% 200%; background-position: ${x}% ${y}%;`;
   }
 
   $: newestHit = hitPanel[0] ?? null;
@@ -46,7 +45,7 @@
 </script>
 
 <aside class:empty={hitPanel.length === 0} class="hit-panel" aria-label="Current hit information">
-  <img class="hit-panel-frame" src="/assets/ui/hit-panel-frame.webp?v=20260818-212917" alt="" draggable="false" />
+  <img class="hit-panel-frame" src={PUBLIC_ASSETS.hitPanelFrame} alt="" draggable="false" />
   <div class="hit-panel-content">
     <div class="hit-panel-title">
       <span>{hitPanel.length > 0 ? `HITS ${hitPanel.length}` : 'HITS'}</span>

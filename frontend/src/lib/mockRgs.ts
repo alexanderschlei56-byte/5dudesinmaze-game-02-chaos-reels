@@ -1,7 +1,9 @@
 import { FIXED_STAKE_ROUND } from './mockStakeRound';
 import type { RgsTransport } from './rgs';
+import { STAKE_PAYOUT_MULTIPLIER_SCALE } from './stakeEvents';
 
 const API_SCALE = 1_000_000;
+const WIN_MULTIPLE = FIXED_STAKE_ROUND.payoutMultiplier / STAKE_PAYOUT_MULTIPLIER_SCALE;
 
 export type MockRgsOptions = {
   resumeActiveRound?: boolean;
@@ -16,7 +18,8 @@ export function createMockRgsTransport(options: MockRgsOptions = {}): RgsTranspo
   const round = () => ({
     betID: 51001,
     amount: currentAmount,
-    payoutMultiplier: FIXED_STAKE_ROUND.payoutMultiplier,
+    payout: Math.round(currentAmount * WIN_MULTIPLE),
+    payoutMultiplier: WIN_MULTIPLE,
     active,
     mode: FIXED_STAKE_ROUND.mode,
     event: eventMarker || undefined,
@@ -80,8 +83,7 @@ export function createMockRgsTransport(options: MockRgsOptions = {}): RgsTranspo
 
     if (url.pathname.endsWith('/wallet/end-round')) {
       if (!active) return json({ code: 'ERR_VAL', message: 'No active round' }, 400);
-      const winMultiple = FIXED_STAKE_ROUND.payoutMultiplier / 100;
-      balance += Math.round(currentAmount * winMultiple);
+      balance += Math.round(currentAmount * WIN_MULTIPLE);
       active = false;
       return json({ balance: { amount: balance, currency: 'EUR' } });
     }

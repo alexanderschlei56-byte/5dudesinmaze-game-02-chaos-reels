@@ -1,4 +1,6 @@
+import { PUBLIC_ASSETS } from './lib/publicAssets';
+
 document.documentElement.style.setProperty(
   '--chaos-world-image',
-  'url("/assets/backgrounds/chaos-world.png?v=20260817-205829")'
+  `url("${PUBLIC_ASSETS.background}")`
 );

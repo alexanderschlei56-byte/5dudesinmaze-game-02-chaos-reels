@@ -4,20 +4,23 @@
   import BoardStage from './lib/BoardStage.svelte';
   import FeatureVfxOverlay from './lib/FeatureVfxOverlay.svelte';
   import HitPanel from './lib/HitPanel.svelte';
-  import { FULL_CHAOS_PRESENTATION } from './lib/mockPresentation';
-  import { createMockRgsTransport } from './lib/mockRgs';
+  import ChaosMeter from './lib/ChaosMeter.svelte';
+  import WinCelebration from './lib/WinCelebration.svelte';
+  import AudioSettings from './lib/audio/AudioSettings.svelte';
+  import { playAudioCues } from './lib/audio/runtime';
+  import { audioSettings, updateAudioSettings } from './lib/audio/settings';
   import type { Board, PlaybackOptions, PlaybackSequence } from './lib/outcome';
   import type { SpinPresentationOutcome } from './lib/presentation';
   import {
     StakeRgsClient,
     apiAmountToDisplay,
-    hasStakeLaunchParams,
-    parseStakeLaunchParams,
+    resolvePaidLaunch,
     type RgsConfig,
     type RgsJurisdiction,
     type RgsRound,
     type StakeLaunchParams
   } from './lib/rgs';
+  import { fetchStakeReplay, isStakeReplayLaunch, parseStakeReplayLaunch, type StakeReplayLaunch } from './lib/stakeReplay';
   import { StakeGameSession } from './lib/stakeSession';
   import type { PresentationSnapshot, BoardPlaybackPort } from './lib/stateMachine';
   import { SpinPresentationMachine } from './lib/stateMachine';
@@ -25,20 +28,18 @@
     BOARD_LABEL,
     CHAIN_MULTIPLIERS,
     CLUSTER_BUCKET_LABELS,
-    GAME_RTP,
     MAX_WIN,
     PAYTABLE,
     RULES,
     SCATTER_PAYTABLE
   } from './lib/gameInfo';
-  import type { HudState } from './lib/types';
-
   type BoardStageApi = BoardPlaybackPort & {
     playSequence: (sequence: PlaybackSequence, options?: PlaybackOptions) => Promise<void>;
     showBoard: (board: Board) => void;
+    waitUntilReady: () => Promise<void>;
   };
 
-  type ConnectionMode = 'booting' | 'stake' | 'mock' | 'error';
+  type ConnectionMode = 'booting' | 'stake' | 'sandbox' | 'replay' | 'error';
   type InfoTab = 'rules' | 'paytable' | 'settings' | 'replay';
 
   const INITIAL_PRESENTATION: PresentationSnapshot = {
@@ -61,20 +62,13 @@
   };
 
   const TURBO_MOTION_SCALE = 0.42;
-
-  let hud: HudState = {
-    balance: 0,
-    bet: 1,
-    win: 0,
-    chaosEnergy: 0,
-    chain: 0,
-    soundEnabled: true,
-    spinning: false
-  };
+  const EMPTY_BOARD: Board = Array.from({ length: 7 }, () => Array<null>(7).fill(null));
+  const SANDBOX_ENABLED = import.meta.env.DEV || import.meta.env.MODE === 'sandbox';
 
   let presentation: PresentationSnapshot = { ...INITIAL_PRESENTATION };
   let connectionMode: ConnectionMode = 'booting';
   let runtimeError: string | null = null;
+  let balance: number | null = null;
   let networkBusy = false;
   let showInfo = false;
   let infoTab: InfoTab = 'rules';
@@ -82,28 +76,30 @@
   let boardStage: BoardStageApi | undefined;
   let machine: SpinPresentationMachine | null = null;
   let stakeSession: StakeGameSession | null = null;
-  let rgsConfig: RgsConfig | null = null;
   let jurisdiction: RgsJurisdiction | null = null;
   let launchParams: StakeLaunchParams | null = null;
-  let betLevelsApi: number[] = [1_000_000];
-  let selectedBetApi = 1_000_000;
+  let betLevelsApi: number[] = [];
+  let selectedBetApi: number | null = null;
   let currency = 'USD';
   let lastOutcome: SpinPresentationOutcome | null = null;
   let lastRound: RgsRound | null = null;
+  let replayLaunch: StakeReplayLaunch | null = null;
+  let replayCost: number | null = null;
+  let replayPlayed = false;
+  let replayHasMoney = false;
+  let controlsLocked = true;
+  let selectedBet = 0;
+  let social = false;
+  let rendererNeedsReload = false;
+  let rendererEpoch = 0;
 
-  function currentBetDisplay(): number {
-    return apiAmountToDisplay(selectedBetApi);
-  }
+  $: replayHasMoney = replayLaunch?.amount !== undefined && replayLaunch.currency !== undefined;
+  $: selectedBet = selectedBetApi === null ? 0 : apiAmountToDisplay(selectedBetApi);
+  $: controlsLocked = networkBusy || presentation.busy || connectionMode === 'booting' || connectionMode === 'error';
+  $: social = Boolean(launchParams?.social || jurisdiction?.socialCasino || replayLaunch?.social || ['XGC', 'XSC'].includes(currency));
 
   function syncPresentation(snapshot: PresentationSnapshot) {
     presentation = snapshot;
-    hud = {
-      ...hud,
-      win: snapshot.win * currentBetDisplay(),
-      chain: snapshot.chain,
-      chaosEnergy: snapshot.chaosEnergy,
-      spinning: snapshot.busy
-    };
   }
 
   function ensureMachine(): SpinPresentationMachine {
@@ -126,21 +122,20 @@
   function applyWalletState(balanceAmount: number, nextCurrency: string, config?: RgsConfig) {
     currency = nextCurrency;
     if (config) {
-      rgsConfig = config;
       jurisdiction = config.jurisdiction;
       betLevelsApi = chooseBetLevels(config);
       const preferred = betLevelsApi.includes(config.defaultBetLevel) ? config.defaultBetLevel : betLevelsApi[0];
       if (preferred !== undefined) selectedBetApi = preferred;
       if (config.jurisdiction.disabledTurbo) fastMode = false;
     }
-    hud = {
-      ...hud,
-      balance: apiAmountToDisplay(balanceAmount),
-      bet: currentBetDisplay()
-    };
+    balance = apiAmountToDisplay(balanceAmount);
   }
 
   function formatMoney(amount: number): string {
+    if (currency === 'XGC' || currency === 'XSC') {
+      const number = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `${number.format(amount)} ${currency.slice(1)}`;
+    }
     try {
       return new Intl.NumberFormat(undefined, {
         style: 'currency',
@@ -153,20 +148,29 @@
     }
   }
 
+  function formatWin(multiple: number): string {
+    if (connectionMode === 'replay' && !replayHasMoney) return `${multiple.toFixed(2)}×`;
+    return selectedBetApi === null ? '—' : formatMoney(multiple * apiAmountToDisplay(selectedBetApi));
+  }
+
+  function formatMultiple(amount: number): string {
+    return `${amount.toFixed(2)}×`;
+  }
+
   function changeBet(direction: -1 | 1) {
-    if (hud.spinning || networkBusy || betLevelsApi.length === 0) return;
+    if (controlsLocked || selectedBetApi === null || connectionMode === 'replay') return;
     const current = Math.max(0, betLevelsApi.indexOf(selectedBetApi));
     const next = Math.min(betLevelsApi.length - 1, Math.max(0, current + direction));
     const selected = betLevelsApi[next];
-    if (selected === undefined) return;
+    if (selected === undefined || selected === selectedBetApi) return;
     selectedBetApi = selected;
-    hud = { ...hud, bet: currentBetDisplay(), win: 0 };
+    presentation = { ...presentation, win: 0, hitPanel: [] };
+    playAudioCues([{ id: 'bet_change' }]);
   }
 
   function resetPresentationForBoard(board: Board) {
     machine = null;
     presentation = { ...INITIAL_PRESENTATION };
-    hud = { ...hud, win: 0, chain: 0, chaosEnergy: 0, spinning: false };
     boardStage?.showBoard(board);
   }
 
@@ -182,9 +186,16 @@
     if (!session) throw new Error('Stake session is not initialized');
     lastOutcome = outcome;
     const player = ensureMachine();
-    await player.play(outcome, {
-      motionScale: fastMode && !jurisdiction?.disabledTurbo ? TURBO_MOTION_SCALE : 1
-    });
+    const beforeResult = () => waitForMinimumRoundDuration(startedAt);
+    try {
+      await player.play(outcome, {
+        motionScale: fastMode && !jurisdiction?.disabledTurbo ? TURBO_MOTION_SCALE : 1,
+        beforeResult
+      });
+    } catch (error) {
+      // Only settle after the validated book's final state was successfully restored.
+      if (!player.current.error || player.current.state !== 'idle') throw error;
+    }
 
     try {
       await session.recordPresentationProgress('presentation_complete');
@@ -192,32 +203,45 @@
       console.warn('Unable to record Stake presentation progress', error);
     }
 
-    await waitForMinimumRoundDuration(startedAt);
     const settled = await session.settleIfActive();
     if (settled) applyWalletState(settled.amount, settled.currency);
   }
 
   async function spin() {
-    if (networkBusy || hud.spinning || connectionMode === 'booting' || connectionMode === 'error') return;
+    if (networkBusy || controlsLocked || showInfo) return;
+    if (connectionMode === 'replay') {
+      if (!lastOutcome) return;
+      networkBusy = true;
+      try {
+        await ensureMachine().play(lastOutcome, { motionScale: fastMode ? TURBO_MOTION_SCALE : 1 });
+        replayPlayed = true;
+      } catch (error) {
+        runtimeError = error instanceof Error ? error.message : String(error);
+        connectionMode = 'error';
+      } finally {
+        networkBusy = false;
+      }
+      return;
+    }
     const session = stakeSession;
-    if (!session) return;
+    if (!session || selectedBetApi === null) return;
 
     networkBusy = true;
+    playAudioCues([{ id: 'spin_press' }]);
     runtimeError = null;
     const startedAt = Date.now();
 
     try {
-      hud = { ...hud, win: 0, chain: 0, chaosEnergy: 0 };
+      presentation = { ...INITIAL_PRESENTATION };
       const result = await session.play(selectedBetApi, 'BASE');
       lastRound = result.round;
       applyWalletState(result.balance.amount, result.balance.currency);
       await presentAndSettle(result.outcome, startedAt);
     } catch (error) {
       runtimeError = error instanceof Error ? error.message : String(error);
-      console.error('Stake spin failed', error);
+      connectionMode = 'error';
     } finally {
       networkBusy = false;
-      hud = { ...hud, spinning: false };
     }
   }
 
@@ -226,10 +250,9 @@
     lastRound = round;
     if (round.amount && Number.isSafeInteger(round.amount) && round.amount > 0) {
       selectedBetApi = round.amount;
-      hud = { ...hud, bet: currentBetDisplay() };
     }
     try {
-      await presentAndSettle(outcome, null);
+      await presentAndSettle(outcome, Date.now());
     } finally {
       networkBusy = false;
     }
@@ -240,43 +263,94 @@
     connectionMode = 'booting';
     networkBusy = true;
     machine = null;
+    stakeSession = null;
+    launchParams = null;
+    jurisdiction = null;
+    replayLaunch = null;
+    replayPlayed = false;
+    replayCost = null;
+    lastOutcome = null;
+    lastRound = null;
+    balance = null;
+    selectedBetApi = null;
+    betLevelsApi = [];
+
+    const url = window.location.href;
+    if (rendererNeedsReload) {
+      rendererEpoch++;
+      rendererNeedsReload = false;
+    }
 
     try {
+      const paidLaunch = isStakeReplayLaunch(url) ? null : resolvePaidLaunch(url, SANDBOX_ENABLED);
       await tick();
-      const isStakeLaunch = hasStakeLaunchParams(window.location.href);
-      const launch = isStakeLaunch ? parseStakeLaunchParams(window.location.href) : DEV_LAUNCH;
-      launchParams = launch;
-      const mockResume = !isStakeLaunch && new URL(window.location.href).searchParams.get('mockResume') === '1';
-      const client = isStakeLaunch
-        ? new StakeRgsClient(launch)
-        : new StakeRgsClient(launch, createMockRgsTransport({ resumeActiveRound: mockResume }));
+      if (!boardStage) throw new Error('Board renderer is not ready');
+      try {
+        await boardStage.waitUntilReady();
+      } catch (error) {
+        rendererNeedsReload = true;
+        throw error;
+      }
+
+      if (isStakeReplayLaunch(url)) {
+        const launch = parseStakeReplayLaunch(url);
+        const replay = await fetchStakeReplay(launch);
+        replayLaunch = launch;
+        replayCost = replay.costMultiplier;
+        selectedBetApi = launch.amount ?? null;
+        currency = launch.currency ?? 'USD';
+        lastOutcome = replay.outcome;
+        resetPresentationForBoard(replay.outcome.base.sequence.initialBoard);
+        connectionMode = 'replay';
+        return;
+      }
+
+      launchParams = paidLaunch ?? DEV_LAUNCH;
+      let client: StakeRgsClient;
+      if (paidLaunch) {
+        client = new StakeRgsClient(paidLaunch);
+      } else if (SANDBOX_ENABLED) {
+        const { createMockRgsTransport } = await import('./lib/mockRgs');
+        const mockResume = new URL(url).searchParams.get('mockResume') === '1';
+        client = new StakeRgsClient(DEV_LAUNCH, createMockRgsTransport({ resumeActiveRound: mockResume }));
+      } else {
+        throw new Error('A Stake session is required.');
+      }
       const session = new StakeGameSession(client);
       stakeSession = session;
       const initialized = await session.initialize();
       applyWalletState(initialized.balance.amount, initialized.balance.currency, initialized.config);
-      connectionMode = isStakeLaunch ? 'stake' : 'mock';
+      connectionMode = paidLaunch ? 'stake' : 'sandbox';
 
       if (initialized.activeRound && initialized.resumeOutcome) {
         resetPresentationForBoard(initialized.resumeOutcome.base.sequence.initialBoard);
         await resumeActiveRound(initialized.activeRound, initialized.resumeOutcome);
       } else {
-        resetPresentationForBoard(FULL_CHAOS_PRESENTATION.base.sequence.initialBoard);
+        resetPresentationForBoard(EMPTY_BOARD);
       }
     } catch (error) {
       connectionMode = 'error';
       runtimeError = error instanceof Error ? error.message : String(error);
-      console.error('Stake session bootstrap failed', error);
     } finally {
       networkBusy = false;
     }
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.code !== 'Space' || event.repeat || jurisdiction?.disabledSpacebar) return;
+    if (event.key === 'Escape' && showInfo) {
+      toggleInfo();
+      return;
+    }
+    if (event.code !== 'Space' || event.repeat || jurisdiction?.disabledSpacebar || controlsLocked || showInfo) return;
     const target = event.target as HTMLElement | null;
     if (target?.matches('input, textarea, select, button')) return;
     event.preventDefault();
     void spin();
+  }
+
+  function toggleInfo() {
+    showInfo = !showInfo;
+    playAudioCues([{ id: showInfo ? 'menu_open' : 'menu_close' }]);
   }
 
   onMount(() => {
@@ -289,7 +363,7 @@
 <main class="game-shell">
   <header class="topbar">
     <div class="brand">
-      <span class="eyebrow">5DUDESinMAZE · {connectionMode === 'stake' ? 'STAKE' : connectionMode === 'mock' ? 'DEV RGS' : 'CONNECTING'}</span>
+      <span class="eyebrow">5DUDESinMAZE{connectionMode === 'sandbox' ? ' · SANDBOX' : connectionMode === 'replay' ? ' · REPLAY' : ''}</span>
       <strong>CHAOS REELS</strong>
     </div>
 
@@ -299,72 +373,89 @@
         class="icon-button"
         type="button"
         aria-pressed={fastMode}
-        disabled={hud.spinning || networkBusy || Boolean(jurisdiction?.disabledTurbo)}
+        disabled={controlsLocked || Boolean(jurisdiction?.disabledTurbo)}
         title={jurisdiction?.disabledTurbo ? 'Turbo disabled by jurisdiction' : 'Toggle faster presentation'}
         onclick={() => (fastMode = !fastMode)}
       >FAST</button>
       <button
         class="icon-button"
         type="button"
-        aria-pressed={!hud.soundEnabled}
+        aria-pressed={$audioSettings.muted}
         aria-label="Toggle sound"
-        onclick={() => (hud = { ...hud, soundEnabled: !hud.soundEnabled })}
-      >{hud.soundEnabled ? 'SOUND' : 'MUTED'}</button>
-      <button class="icon-button" type="button" aria-expanded={showInfo} onclick={() => (showInfo = !showInfo)}>INFO</button>
+        onclick={() => updateAudioSettings({ muted: !$audioSettings.muted })}
+      >{$audioSettings.muted ? 'MUTED' : 'SOUND'}</button>
+      <button class="icon-button" type="button" aria-expanded={showInfo} onclick={toggleInfo}>INFO</button>
     </div>
   </header>
 
-  <section class="meter-panel" aria-label="Chaos meter">
-    <div class="meter-labels"><span>CHAOS METER</span><strong>{hud.chaosEnergy}/100</strong></div>
-    <div class="meter-track"><div class="meter-fill" style={`width: ${Math.min(100, hud.chaosEnergy)}%`}></div></div>
-  </section>
+  <ChaosMeter energy={presentation.chaosEnergy} maxWin={presentation.state === 'settle' && presentation.win === MAX_WIN && !presentation.error} />
 
   <section class="playfield" aria-label="Game area">
     <FeatureVfxOverlay profile={presentation.featureVfx ?? null} />
-    <div class:error={Boolean(presentation.error || runtimeError)} class="state-badge" aria-live="polite">
-      <span>{runtimeError ? 'RGS / PLAYBACK ERROR' : presentation.featureLabel ?? (networkBusy ? 'RGS' : 'READY')}</span>
-      <strong>{runtimeError ? 'CHECK INFO' : networkBusy && presentation.state === 'idle' ? 'REQUEST' : presentation.state.replaceAll('_', ' ').toUpperCase()}</strong>
-    </div>
+    <WinCelebration totalWin={presentation.win} active={presentation.state === 'settle' && !presentation.error}
+      motionScale={fastMode && !jurisdiction?.disabledTurbo ? TURBO_MOTION_SCALE : 1} />
+    {#if runtimeError}
+      <div class="connection-notice" role="alert">
+        <p>{social ? 'The session could not continue. Reconnect to restore your current round.' : runtimeError}</p>
+        <button type="button" onclick={() => void bootstrap()}>RECONNECT</button>
+      </div>
+    {:else}
+      <div class="state-badge" aria-live="polite">
+        <span>{presentation.error ? 'RESULT RESTORED' : presentation.featureLabel ?? (networkBusy ? 'CONNECTING' : 'READY')}</span>
+        <strong>{networkBusy && presentation.state === 'idle' ? 'REQUEST' : presentation.state.replaceAll('_', ' ').toUpperCase()}</strong>
+      </div>
+    {/if}
 
-    <div class:active={hud.chain > 0} class="chain-badge"><span>CHAIN</span><strong>{hud.chain > 0 ? `×${hud.chain}` : '—'}</strong></div>
+    <div class:active={presentation.chain > 0} class="chain-badge"><span>CHAIN</span><strong>{presentation.chain > 0 ? presentation.chain : '—'}</strong></div>
     <div class="hit-panel-slot">
-      <HitPanel hitPanel={presentation.hitPanel} bet={currentBetDisplay()} formatAmount={formatMoney} />
+      <HitPanel hitPanel={presentation.hitPanel}
+        bet={connectionMode === 'replay' && !replayHasMoney ? 1 : selectedBet}
+        formatAmount={connectionMode === 'replay' && !replayHasMoney ? formatMultiple : formatMoney} />
     </div>
-    <div class="board-frame"><BoardStage bind:this={boardStage} initialBoard={FULL_CHAOS_PRESENTATION.base.sequence.initialBoard} /></div>
+    <div class="board-frame">
+      {#key rendererEpoch}<BoardStage bind:this={boardStage} initialBoard={EMPTY_BOARD} />{/key}
+    </div>
   </section>
 
   <footer class="hud">
-    <div class="stat balance"><span>BALANCE</span><strong>{formatMoney(hud.balance)}</strong></div>
+    {#if connectionMode === 'replay'}
+      <div class="stat balance"><span>{social ? 'REPLAY' : 'BET REPLAY'}</span><strong>{replayLaunch?.mode}</strong></div>
+    {:else}
+      <div class="stat balance"><span>BALANCE</span><strong>{balance === null ? '—' : formatMoney(balance)}</strong></div>
+    {/if}
 
     <div class="bet-control">
-      <button type="button" aria-label="Decrease bet" disabled={hud.spinning || networkBusy || betLevelsApi.length < 2} onclick={() => changeBet(-1)}>−</button>
-      <div class="stat"><span>BET</span><strong>{formatMoney(hud.bet)}</strong></div>
-      <button type="button" aria-label="Increase bet" disabled={hud.spinning || networkBusy || betLevelsApi.length < 2} onclick={() => changeBet(1)}>+</button>
+      {#if connectionMode === 'replay'}
+        <div class="stat"><span>{social ? 'PLAY AMOUNT' : 'BET COST'}</span><strong>{replayCost === null ? '—' : replayHasMoney ? formatMoney(selectedBet * replayCost) : formatMultiple(replayCost)}</strong></div>
+      {:else}
+        <button type="button" aria-label={social ? 'Decrease play amount' : 'Decrease bet'} disabled={controlsLocked || selectedBetApi === null || betLevelsApi.indexOf(selectedBetApi) <= 0} onclick={() => changeBet(-1)}>−</button>
+        <div class="stat"><span>{social ? 'PLAY AMOUNT' : 'BET'}</span><strong>{selectedBetApi === null ? '—' : formatMoney(selectedBet)}</strong></div>
+        <button type="button" aria-label={social ? 'Increase play amount' : 'Increase bet'} disabled={controlsLocked || selectedBetApi === null || betLevelsApi.indexOf(selectedBetApi) >= betLevelsApi.length - 1} onclick={() => changeBet(1)}>+</button>
+      {/if}
     </div>
 
-    <button class="spin-button" type="button" disabled={hud.spinning || networkBusy || connectionMode === 'booting' || connectionMode === 'error'} onclick={() => void spin()}>
-      <span>{networkBusy || hud.spinning ? '...' : 'SPIN'}</span>
+    <button class="spin-button" type="button" disabled={controlsLocked || showInfo} onclick={() => void spin()}>
+      <span>{networkBusy || presentation.busy ? '...' : connectionMode === 'replay' ? (replayPlayed ? 'PLAY AGAIN' : 'PLAY') : 'SPIN'}</span>
     </button>
 
-    <div class="stat win"><span>WIN</span><strong>{formatMoney(hud.win)}</strong></div>
+    <div class="stat win"><span>WIN</span><strong>{formatWin(presentation.win)}</strong></div>
   </footer>
 
   {#if showInfo}
     <aside class="info-panel integration-panel" aria-label="Game information">
       <div>
-        <span class="eyebrow">{connectionMode === 'stake' ? 'LIVE RGS SESSION' : connectionMode === 'mock' ? 'DETERMINISTIC MOCK RGS' : 'SESSION ERROR'}</span>
+        <span class="eyebrow">{connectionMode === 'stake' ? 'LIVE RGS SESSION' : connectionMode === 'sandbox' ? 'DETERMINISTIC SANDBOX' : connectionMode === 'replay' ? 'REPLAY' : 'GAME INFORMATION'}</span>
         <h2>CHAOS REELS</h2>
 
         <nav class="info-tabs" aria-label="Game information sections">
           <button class:active={infoTab === 'rules'} type="button" onclick={() => (infoTab = 'rules')}>RULES</button>
-          <button class:active={infoTab === 'paytable'} type="button" onclick={() => (infoTab = 'paytable')}>PAYS</button>
+          <button class:active={infoTab === 'paytable'} type="button" onclick={() => (infoTab = 'paytable')}>{social ? 'WINS' : 'PAYS'}</button>
           <button class:active={infoTab === 'settings'} type="button" onclick={() => (infoTab = 'settings')}>SETTINGS</button>
           <button class:active={infoTab === 'replay'} type="button" onclick={() => (infoTab = 'replay')}>REPLAY</button>
         </nav>
 
         {#if infoTab === 'rules'}
           <dl class="facts">
-            {#if !jurisdiction || jurisdiction.displayRTP}<div><dt>RTP</dt><dd>{GAME_RTP.toFixed(2)}%</dd></div>{/if}
             <div><dt>Max win</dt><dd>{MAX_WIN.toLocaleString()}×</dd></div>
             <div><dt>Board</dt><dd>{BOARD_LABEL}</dd></div>
             <div><dt>Connection</dt><dd>{connectionMode}</dd></div>
@@ -374,21 +465,21 @@
             {#each CHAIN_MULTIPLIERS as item}<span>C{item.cascade}: <strong>{item.multiplier}×</strong></span>{/each}
           </div>
         {:else if infoTab === 'paytable'}
-          <p class="muted-copy">Pays shown are bet multipliers for connected clusters before current-cascade chain/special multipliers.</p>
+          <p class="muted-copy">Cluster wins are shown as multiples of the {social ? 'base play amount' : 'base bet'}, before chain and special multipliers.</p>
           <div class="paytable-wrap">
             <table class="paytable cluster-paytable">
               <thead><tr><th>Symbol</th>{#each CLUSTER_BUCKET_LABELS as bucket}<th>{bucket}</th>{/each}</tr></thead>
               <tbody>
                 {#each PAYTABLE as row}
-                  <tr><th>{row.symbol}</th>{#each row.pays as pay}<td>{pay.toFixed(2)}×</td>{/each}</tr>
+                  <tr><th>{row.symbol}</th>{#each row.pays as pay}<td>{pay.toFixed(4)}×</td>{/each}</tr>
                 {/each}
               </tbody>
             </table>
           </div>
-          <p class="muted-copy">Scatter pays are counted anywhere on the 7 reels and also trigger Free Spins.</p>
+          <p class="muted-copy">Scatters on the final base board can trigger a win and Free Spins.</p>
           <div class="paytable-wrap">
             <table class="paytable scatter-paytable">
-              <thead><tr><th>Scatter</th><th>Pay</th><th>Free Spins</th></tr></thead>
+              <thead><tr><th>Scatter</th><th>{social ? 'Win' : 'Pay'}</th><th>Free Spins</th></tr></thead>
               <tbody>
                 {#each SCATTER_PAYTABLE as row}
                   <tr><th>{row.count}</th><td>{row.pay.toFixed(2)}×</td><td>{row.freeSpins}</td></tr>
@@ -398,16 +489,14 @@
           </div>
         {:else if infoTab === 'settings'}
           <dl class="facts">
-            <div><dt>Sound</dt><dd>{hud.soundEnabled ? 'On' : 'Off'}</dd></div>
             <div><dt>Fast</dt><dd>{jurisdiction?.disabledTurbo ? 'Disabled by jurisdiction' : fastMode ? 'On' : 'Off'}</dd></div>
-            <div><dt>Language</dt><dd>{launchParams?.lang ?? '—'}</dd></div>
-            <div><dt>Device</dt><dd>{launchParams?.device ?? '—'}</dd></div>
-            <div><dt>Currency</dt><dd>{currency}</dd></div>
+            <div><dt>Language</dt><dd>{launchParams?.lang ?? replayLaunch?.lang ?? '—'}</dd></div>
+            <div><dt>Device</dt><dd>{launchParams?.device ?? replayLaunch?.device ?? '—'}</dd></div>
+            <div><dt>{social ? 'Token' : 'Currency'}</dt><dd>{selectedBetApi === null ? '—' : social && ['XGC', 'XSC'].includes(currency) ? currency.slice(1) : currency}</dd></div>
           </dl>
+          <AudioSettings />
           <div class="settings-actions">
-            <button type="button" onclick={() => (hud = { ...hud, soundEnabled: !hud.soundEnabled })}>SOUND {hud.soundEnabled ? 'OFF' : 'ON'}</button>
-            <button type="button" disabled={Boolean(jurisdiction?.disabledTurbo) || hud.spinning || networkBusy} onclick={() => (fastMode = !fastMode)}>FAST {fastMode ? 'OFF' : 'ON'}</button>
-            {#if connectionMode === 'error'}<button type="button" onclick={() => void bootstrap()}>RECONNECT</button>{/if}
+            <button type="button" disabled={Boolean(jurisdiction?.disabledTurbo) || controlsLocked} onclick={() => (fastMode = !fastMode)}>FAST {fastMode ? 'OFF' : 'ON'}</button>
           </div>
         {:else}
           {#if lastOutcome?.replay}
@@ -415,7 +504,8 @@
               <div><dt>Round</dt><dd>{lastOutcome.replay.roundId}</dd></div>
               <div><dt>Simulation</dt><dd>{String(lastOutcome.replay.simulationId)}</dd></div>
               <div><dt>Mode</dt><dd>{lastOutcome.replay.mode}</dd></div>
-              <div><dt>Payout</dt><dd>{(lastOutcome.replay.payoutMultiplier / 100).toFixed(2)}×</dd></div>
+              {#if replayLaunch}<div><dt>Version</dt><dd>{replayLaunch.version}</dd></div>{/if}
+              <div><dt>{social ? 'Win multiplier' : 'Payout'}</dt><dd>{(lastOutcome.replay.payoutMultiplier / 100).toFixed(2)}×</dd></div>
               <div><dt>Contract</dt><dd>v{lastOutcome.replay.eventContractVersion}</dd></div>
               <div><dt>Cap</dt><dd>{lastOutcome.replay.capped ? 'Reached' : 'No'}</dd></div>
               {#if lastRound?.event}<div><dt>RGS progress</dt><dd>{lastRound.event}</dd></div>{/if}
@@ -425,9 +515,9 @@
           {/if}
         {/if}
 
-        {#if runtimeError}<p class="error-copy">{runtimeError}</p>{/if}
+        {#if runtimeError && !social}<p class="error-copy">{runtimeError}</p>{/if}
       </div>
-      <button type="button" onclick={() => (showInfo = false)}>CLOSE</button>
+      <button type="button" onclick={toggleInfo}>CLOSE</button>
     </aside>
   {/if}
 </main>

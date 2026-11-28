@@ -1,12 +1,15 @@
+import { MAX_WIN_MULTIPLIER } from '../../../../math/src/config.js';
+
 export const WIN_PRESENTATION_THRESHOLDS = Object.freeze({
   big: 10,
   mega: 25,
   insane: 50,
   chaos: 100,
-  jackpot: 250
+  jackpot: 250,
+  max: MAX_WIN_MULTIPLIER
 });
 
-export type WinPresentationTier = 'none' | 'big' | 'mega' | 'insane' | 'chaos' | 'jackpot';
+export type WinPresentationTier = 'none' | 'big' | 'mega' | 'insane' | 'chaos' | 'jackpot' | 'max';
 
 export type WinPresentationProfile = {
   tier: WinPresentationTier;
@@ -17,10 +20,13 @@ export type WinPresentationProfile = {
 };
 
 export function getWinPresentationProfile(totalWin: number): WinPresentationProfile {
-  if (!Number.isFinite(totalWin) || totalWin < 0) {
-    throw new Error('totalWin must be a finite non-negative number');
+  if (!Number.isFinite(totalWin) || totalWin < 0 || totalWin > MAX_WIN_MULTIPLIER) {
+    throw new Error(`totalWin must be between 0 and ${MAX_WIN_MULTIPLIER}`);
   }
 
+  if (totalWin === WIN_PRESENTATION_THRESHOLDS.max) {
+    return { tier: 'max', label: 'MAX WIN', minimumMultiplier: MAX_WIN_MULTIPLIER, pulseScale: 1.18, holdMs: 840 };
+  }
   if (totalWin >= WIN_PRESENTATION_THRESHOLDS.jackpot) {
     return { tier: 'jackpot', label: 'CHAOS JACKPOT', minimumMultiplier: 250, pulseScale: 1.16, holdMs: 480 };
   }
@@ -43,5 +49,6 @@ export function getWinPresentationProfile(totalWin: number): WinPresentationProf
 export function formatWinPresentation(totalWin: number): string {
   const profile = getWinPresentationProfile(totalWin);
   if (!profile.label) return 'RESULT';
+  if (profile.tier === 'max') return `${profile.label} · ${totalWin.toLocaleString('en-US')}×`;
   return `${profile.label} · ${totalWin.toFixed(2)}×`;
 }

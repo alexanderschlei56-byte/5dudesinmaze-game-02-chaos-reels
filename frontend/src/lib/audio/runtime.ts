@@ -1,6 +1,7 @@
 import type { PresentationState } from '../presentation';
 import { AudioDirector } from './AudioDirector';
 import { resolveMusicIntensity } from './cuePlanner';
+import { audioSettings } from './settings';
 import type { AudioCue } from './types';
 
 const director = new AudioDirector();
@@ -11,13 +12,10 @@ export function playAudioCues(cues: readonly AudioCue[]): void {
 }
 
 export function syncAudioMix(state: PresentationState, chain: number, chaosEnergy: number): void {
-  director.setMusicIntensity(resolveMusicIntensity(state, chain, chaosEnergy));
-}
-
-function syncMuteFromHud(): void {
-  if (typeof document === 'undefined') return;
-  const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="Toggle sound"]');
-  director.setMuted(toggle?.getAttribute('aria-pressed') === 'true');
+  director.setMusicState(
+    resolveMusicIntensity(state, chain, chaosEnergy),
+    state === 'free_spins' || state === 'chaos_run' || state === 'chaos_core'
+  );
 }
 
 export function installAudioRuntime(): () => void {
@@ -26,24 +24,34 @@ export function installAudioRuntime(): () => void {
   }
 
   installed = true;
-  const unlock = () => { void director.unlock(); };
-  const onClick = (event: MouseEvent) => {
-    const button = (event.target as HTMLElement | null)?.closest('button');
-    if (!button) return;
-    const isTopSound = button.getAttribute('aria-label') === 'Toggle sound';
-    const isSettingsSound = Boolean(button.closest('.settings-actions')) && button.textContent?.trim().startsWith('SOUND');
-    if (isTopSound || isSettingsSound) queueMicrotask(syncMuteFromHud);
+  const unsubscribe = audioSettings.subscribe((settings) => director.setSettings(settings));
+  const unlock = () => { void director.unlock().catch(() => undefined); };
+  const preparePointer = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse') unlock();
   };
+  const onHover = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return;
+    const button = event.target.closest('button:not(:disabled)');
+    if (button && (!(event.relatedTarget instanceof Node) || !button.contains(event.relatedTarget))) {
+      playAudioCues([{ id: 'ui_hover' }]);
+    }
+  };
+  const onVisibilityChange = () => director.setPageVisible(!document.hidden);
+  onVisibilityChange();
 
-  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('pointerdown', preparePointer, { passive: true });
+  window.addEventListener('pointerup', unlock, { passive: true });
   window.addEventListener('keydown', unlock);
-  document.addEventListener('click', onClick, true);
-  syncMuteFromHud();
+  document.addEventListener('pointerover', onHover, { passive: true });
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   return () => {
-    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('pointerdown', preparePointer);
+    window.removeEventListener('pointerup', unlock);
     window.removeEventListener('keydown', unlock);
-    document.removeEventListener('click', onClick, true);
+    document.removeEventListener('pointerover', onHover);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    unsubscribe();
     director.dispose();
     installed = false;
   };

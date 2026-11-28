@@ -260,10 +260,26 @@ button, select { font: inherit; }
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
-  .game-shell { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr) minmax(80px, 16vw); gap: 0 10px; }
-  .topbar { grid-column: 1 / -1; }
+  .game-shell {
+    --landscape-header: 48px;
+    --landscape-hud: max(80px, 16vw);
+    --landscape-gap: 10px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) var(--landscape-hud);
+    gap: 0 var(--landscape-gap);
+  }
+  .topbar { grid-column: 1 / -1; min-height: var(--landscape-header); }
   .meter-panel { position: absolute; z-index: 3; top: calc(var(--safe-top) + 6px); left: 50%; transform: translateX(-50%); width: 42vw; }
-  .playfield { --board-size: min(98vh, 84vw); grid-column: 1; grid-row: 2 / 4; place-items: center; }
+  .playfield {
+    --board-size: min(
+      calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--landscape-header)),
+      calc(100dvw - var(--safe-left) - var(--safe-right) - var(--landscape-hud) - var(--landscape-gap))
+    );
+    grid-column: 1;
+    grid-row: 2 / 4;
+    place-items: center;
+  }
+  .board-frame { transform: none; }
   .hit-panel-slot { display: none; }
   .hud { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding: 0; border-top: 0; background: transparent; }
   .balance, .win { justify-self: auto; align-items: center; text-align: center; }
@@ -271,6 +287,10 @@ button, select { font: inherit; }
   .bet-control button { width: 28px; height: 28px; }
   .spin-button { width: min(66px, 14vh); }
   .state-badge { left: 4px; top: 4px; max-width: 34vw; }
+}
+
+@media (orientation: landscape) and (max-height: 430px) {
+  .game-shell { --landscape-header: 34px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

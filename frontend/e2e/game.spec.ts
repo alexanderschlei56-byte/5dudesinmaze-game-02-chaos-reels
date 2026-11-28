@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openStakeFixture } from './rgsFixture';
 
 async function waitUntilReady(page: Page) {
   const spin = page.locator('.spin-button');
@@ -16,7 +17,7 @@ test('production shell stays readable and usable across browser/device projects'
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
 
-  await page.goto('/');
+  await openStakeFixture(page);
   const spin = await waitUntilReady(page);
   const viewport = page.viewportSize();
   expect(viewport).not.toBeNull();
@@ -81,7 +82,7 @@ test('production shell stays readable and usable across browser/device projects'
 test('chromium production performance stays inside QA budgets', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Performance budget is measured once on Chromium CI');
 
-  await page.goto('/');
+  await openStakeFixture(page);
   const spin = await waitUntilReady(page);
 
   const initial = await page.evaluate(() => {
@@ -174,4 +175,29 @@ test('chromium production performance stays inside QA budgets', async ({ page },
     body: Buffer.from(JSON.stringify(metrics, null, 2)),
     contentType: 'application/json'
   });
+});
+
+test('production rejects missing and incomplete launch even with the sandbox flag', async ({ page }) => {
+  for (const query of ['sandbox=1', 'sandbox=1&sessionID=missing-operator']) {
+    await page.goto(`/?${query}`);
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('.spin-button')).toBeDisabled();
+    await expect(page.locator('.balance strong')).toHaveText('—');
+    await expect(page.locator('.brand')).not.toContainText('SANDBOX');
+  }
+});
+
+test('reconnect resumes a committed round when the play response was lost', async ({ page }) => {
+  const requests = await openStakeFixture(page, { loseFirstPlayResponse: true });
+  const spin = await waitUntilReady(page);
+  await spin.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(spin).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Increase bet' })).toBeDisabled();
+  await page.getByRole('button', { name: 'RECONNECT' }).click();
+  await waitUntilReady(page);
+  await expect(page.locator('.stat.win strong')).toContainText('8.20');
+  expect(requests.filter((path) => path === '/wallet/play')).toHaveLength(1);
+  expect(requests.filter((path) => path === '/wallet/authenticate')).toHaveLength(2);
+  expect(requests.filter((path) => path === '/wallet/end-round')).toHaveLength(1);
 });

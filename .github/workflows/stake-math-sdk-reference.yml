@@ -16,20 +16,28 @@ jobs:
   sdk-reference:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
     steps:
       - name: Checkout CHAOS REELS
         uses: actions/checkout@v4
 
-      - name: Setup Python 3.12
+      - name: Setup Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install pinned official Stake Math SDK
         env:
           STAKE_MATH_SDK_DIR: /tmp/stake-math-sdk
           STAKE_MATH_SDK_COMMIT: e2f0db9cf04cb3b0202fa3747ce173a46ac0aa7f
         run: bash scripts/setup-stake-math-sdk.sh
+
+      - name: Run pinned SDK tests
+        working-directory: /tmp/stake-math-sdk
+        run: env/bin/python -m pytest tests/ -q
 
       - name: Reduce upstream cluster sample for CI smoke
         run: |

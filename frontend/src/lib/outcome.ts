@@ -49,10 +49,12 @@ export type PlaybackSequence = {
 };
 
 export type PlaybackPhaseHooks = {
+  onDropComplete?: (board: Board) => void;
   onCascadeStart?: (cascade: PlaybackCascade, index: number) => void;
   onHighlightComplete?: (cascade: PlaybackCascade, index: number) => void;
   onRemovalComplete?: (cascade: PlaybackCascade, index: number) => void;
   onGravityComplete?: (cascade: PlaybackCascade, index: number) => void;
+  onRefillComplete?: (cascade: PlaybackCascade, index: number) => void;
 };
 
 export type PlaybackOptions = {

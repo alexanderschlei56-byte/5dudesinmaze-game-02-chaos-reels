@@ -1,6 +1,6 @@
 # CHAOS REELS frontend
 
-M4 frontend shell for Stake Engine.
+Stake Engine client for the 7×7 CHAOS REELS cluster-cascade game.
 
 ## Stack
 
@@ -9,11 +9,11 @@ M4 frontend shell for Stake Engine.
 - TypeScript
 - Vite static build (`base: './'`)
 
-## Current scope — 5DU-48
+## Launch modes
 
-This shell owns responsive layout and HUD only. The 7×7 Pixi surface currently renders development placeholders. Production symbol rendering, gravity and cascade animation belong to 5DU-49.
-
-No player outcome is calculated in this frontend. Real balance, bet levels, `/play` outcomes and `/end-round` communication are wired later in 5DU-51. Until then, UI values are development mocks.
+- **Stake:** the operator provides `sessionID` and `rgs_url`. The client obtains wallet data and the complete Book through RGS. Reconnecting authenticates again and restores an active round before allowing another spin.
+- **Public replay:** the operator provides `replay=true`, `game`, `version`, `mode`, `event`, and `rgs_url`. Playback uses the archived Book through the anonymous replay endpoint.
+- **Local sandbox:** `npm run dev` and `/?sandbox=1` enable the marked deterministic sandbox. `mockResume=1` starts with an active fixture round. The normal production build excludes the sandbox transport.
 
 ## Required views
 
@@ -28,7 +28,9 @@ No player outcome is calculated in this frontend. Real balance, bet levels, `/pl
 ```bash
 npm install
 npm run check
+npm run smoke:stake
 npm run build
+npm run test:e2e
 ```
 
 The production upload artifact is the static `dist/` directory.

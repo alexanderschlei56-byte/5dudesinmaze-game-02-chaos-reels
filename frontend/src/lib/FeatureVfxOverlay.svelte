@@ -101,8 +101,24 @@
   @keyframes focused-soft-pulse { 0% { transform: translate(-50%, -50%) scale(.82); opacity: 0; } 45% { opacity: .65; } 100% { transform: translate(-50%, -50%) scale(1.08); opacity: 0; } }
   @keyframes electric-slide { 0% { transform: translateX(-25%) rotate(-8deg) scaleX(.3); opacity: 0; } 45% { opacity: .85; } 100% { transform: translateX(25%) rotate(-8deg) scaleX(1.2); opacity: 0; } }
   @keyframes vortex { 0% { transform: translate(-50%, -50%) scale(.45) rotate(0deg); opacity: 0; } 35% { opacity: .75; } 100% { transform: translate(-50%, -50%) scale(1.35) rotate(180deg); opacity: 0; } }
+  @keyframes feature-focus { from { opacity: .75; } to { opacity: 0; } }
 
   @media (prefers-reduced-motion: reduce) {
-    .feature-vfx .vfx-layer { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+    .feature-vfx .vfx-layer { display: none; }
+    .feature-vfx .vfx-a {
+      display: block;
+      inset: auto;
+      left: var(--vfx-x);
+      top: var(--vfx-y);
+      width: 23%;
+      height: auto;
+      aspect-ratio: 1;
+      border: 2px solid var(--vfx-primary);
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--vfx-secondary), transparent 62%);
+      filter: none;
+      transform: translate(-50%, -50%);
+      animation: feature-focus 180ms ease-out both;
+    }
   }
 </style>
