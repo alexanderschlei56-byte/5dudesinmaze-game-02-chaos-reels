@@ -11,6 +11,10 @@ import type {
 const WIN_BANDS = [1, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000] as const;
 const MAX_STAKE_PAYOUT_UNITS = MAX_WIN_MULTIPLIER * STAKE_PAYOUT_MULTIPLIER_SCALE;
 
+function winBandRates(counts: ReadonlyMap<number, number>, spins: number): WinBandRates {
+  return Object.fromEntries(WIN_BANDS.map((band) => [`atLeast${band}x`, (counts.get(band) ?? 0) / spins])) as unknown as WinBandRates;
+}
+
 export function simulate(
   spins: number,
   seedPrefix = "chaos-reels-v0.3",
@@ -45,14 +49,18 @@ export function simulate(
   let totalPayoutUnits = 0;
   let nonZeroHits = 0;
   let settledCapHits = 0;
+  let maxSettledPayoutUnits = 0;
+  let maxWinSeed: string | undefined;
   const cascadeHistogram: Record<string, number> = {};
   const chaosEventHistogram: Record<string, number> = {};
   const chaosCoreHistogram: Record<string, number> = {};
   const scatterHistogram: Record<string, number> = {};
   const bandCounts = new Map<number, number>(WIN_BANDS.map((band) => [band, 0]));
+  const settledBandCounts = new Map<number, number>(WIN_BANDS.map((band) => [band, 0]));
 
   for (let i = 0; i < spins; i += 1) {
-    const result = resolveSpin(`${seedPrefix}:${i}`, {
+    const seed = `${seedPrefix}:${i}`;
+    const result = resolveSpin(seed, {
       ...engineOptions,
       recordBoards: false,
     });
@@ -72,7 +80,11 @@ export function simulate(
     const stakePayoutUnits = settleStakePayout(result.totalWin);
     totalPayoutUnits += stakePayoutUnits;
     if (stakePayoutUnits > 0) nonZeroHits += 1;
-    if (stakePayoutUnits === MAX_STAKE_PAYOUT_UNITS) settledCapHits += 1;
+    if (stakePayoutUnits === MAX_STAKE_PAYOUT_UNITS) {
+      settledCapHits += 1;
+      maxWinSeed ??= seed;
+    }
+    maxSettledPayoutUnits = Math.max(maxSettledPayoutUnits, stakePayoutUnits);
     if (result.chaosThresholdReached) chaosThresholdSpins += 1;
     if (result.chaosRun || result.chaosCore?.chaosRun) chaosRunSpins += 1;
     if (result.chaosCore) chaosCoreSpins += 1;
@@ -115,6 +127,9 @@ export function simulate(
     cascadeHistogram[cascadeKey] = (cascadeHistogram[cascadeKey] ?? 0) + 1;
     for (const band of WIN_BANDS) {
       if (result.totalWin >= band) bandCounts.set(band, (bandCounts.get(band) ?? 0) + 1);
+      if (stakePayoutUnits >= band * STAKE_PAYOUT_MULTIPLIER_SCALE) {
+        settledBandCounts.set(band, (settledBandCounts.get(band) ?? 0) + 1);
+      }
     }
     if (result.totalWin > maxObservedWin) maxObservedWin = result.totalWin;
   }
@@ -122,19 +137,6 @@ export function simulate(
   if (!Number.isSafeInteger(totalPayoutUnits)) {
     throw new Error("Total Stake payout units exceed the safe integer range");
   }
-
-  const winBandRates: WinBandRates = {
-    atLeast1x: (bandCounts.get(1) ?? 0) / spins,
-    atLeast10x: (bandCounts.get(10) ?? 0) / spins,
-    atLeast25x: (bandCounts.get(25) ?? 0) / spins,
-    atLeast50x: (bandCounts.get(50) ?? 0) / spins,
-    atLeast100x: (bandCounts.get(100) ?? 0) / spins,
-    atLeast250x: (bandCounts.get(250) ?? 0) / spins,
-    atLeast500x: (bandCounts.get(500) ?? 0) / spins,
-    atLeast1000x: (bandCounts.get(1000) ?? 0) / spins,
-    atLeast5000x: (bandCounts.get(5000) ?? 0) / spins,
-    atLeast10000x: (bandCounts.get(10000) ?? 0) / spins,
-  };
 
   return {
     spins,
@@ -165,7 +167,7 @@ export function simulate(
     chaosCoreHistogram,
     scatterHistogram,
     cascadeHistogram,
-    winBandRates,
+    winBandRates: winBandRates(bandCounts, spins),
     maxWinCapHits,
     maxWinCapHitRate: maxWinCapHits / spins,
     maxObservedWin,
@@ -176,6 +178,9 @@ export function simulate(
       nonZeroHits,
       nonZeroHitRate: nonZeroHits / spins,
       maxWinCapHits: settledCapHits,
+      maxObservedWin: maxSettledPayoutUnits / STAKE_PAYOUT_MULTIPLIER_SCALE,
+      winBandRates: winBandRates(settledBandCounts, spins),
+      ...(maxWinSeed ? { maxWinSeed } : {}),
     },
   };
 }

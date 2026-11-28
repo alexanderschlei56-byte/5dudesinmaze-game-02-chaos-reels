@@ -6,19 +6,19 @@ The documented 100M baseline measured 96.010970% RTP before Scatter and Free Spi
 
 The current Math keeps outcome calculation independent of whether board details are included in the result. The regression `chaos-reels-post-scatter-boards-241309` covers Scatter Free Spins followed by CHAOS CORE. Both output modes now pay 125.0702×. The full recorded outcome matched the preceding implementation for this regression and 10,000 additional deterministic seeds.
 
-The post-fix 100M sample measured **92.922169% raw RTP** with a 95% interval of **92.802493%–93.041844%**. The 96.00% target falls outside the interval. The raw hit rate was 22.102346%. Base cascades averaged 0.24978238 per paid spin, Scatter triggered in 0.141624% of paid spins and one outcome reached the 10,000× cap. The historical pre-Scatter sample reached 96.010970%. The UI omits RTP pending validation of the release Math and settled payouts. Current symbol weights, payout scales and feature probabilities remain in effect.
+The post-fix, pre-calibration 100M sample measured **92.922169% raw RTP** with a 95% interval of **92.802493%–93.041844%**. The 96.00% target falls outside the interval. The raw hit rate was 22.102346%. Base cascades averaged 0.24978238 per paid spin, Scatter triggered in 0.141624% of paid spins and one outcome reached the 10,000× cap. The historical pre-Scatter sample reached 96.010970%. The UI omits RTP pending validation of the release Math and settled payouts.
 
 The 100 uniquely seeded one-million-round jobs all completed simulation at commit `bb6ed9ea009b05163b4075942f7f25df0bffe995`. GitHub rejected artifact uploads on storage quota. The report was reconstructed from all 100 job logs and passed through the existing `simulations/aggregate.mjs`. [Math Validation run](https://github.com/alexanderschlei56-byte/5dudesinmaze-game-02-chaos-reels/actions/runs/46177599696)
 
 Stake Math SDK checks cover the pinned upstream tests and example book generation on Python 3.12 and 3.13. The ordered Book v2 pipeline records authoritative boards for zero-win base and feature rounds and preserves the order of repeated or nested features. The encoder validates each generated Book through the production decoder. The package writer produces the Studio index, lookup CSV and compressed Books. A fixture export has passed the pinned SDK's format and payout-parity checks. [Book v2 contract and export commands](stake-event-contract-v2.md)
 
-The approved settlement rule rounds the capped cumulative raw payout to the nearest 0.10× of the base bet, with exact halfway values rounded up. The reproduced 1.286× payout settles at 1.30× and exports as `130` in Book and lookup-table units. Calibration, approved seed weights and weighted release-Book validation remain open. Operator staging must exercise wallet play, active-round resume, settlement and public replay using the final release Books. [Book v2 settlement contract](stake-event-contract-v2.md#approved-payout-settlement)
+The approved settlement rule rounds the capped cumulative raw payout to the nearest 0.10× of the base bet, with exact halfway values rounded up. The reproduced 1.286× payout settles at 1.30× and exports as `130` in Book and lookup-table units. Operator staging must exercise wallet play, active-round resume, settlement and public replay using the final release Books. [Book v2 settlement contract](stake-event-contract-v2.md#approved-payout-settlement)
 
 On a paired one-million-spin sample using `chaos-reels-release-calibration-independent-v1`, the approved rule yielded 93.742950% settled RTP from 93.828672% raw RTP. The measured settlement effect was −0.085722 percentage points. Using the measured effect with the 100M raw baseline gives an estimated 92.836447% settled RTP for the current configuration. This estimate is a calibration diagnostic. The paid hit rate in the paired sample was 22.1633%. New simulation reports include `summary.stakeSettlement` with settled RTP, paid hit rate and cap hits. Aggregates from multiple settled chunks also report the empirical 95% RTP interval.
 
 ### Calibration diagnostic
 
-An independent matched 1M sample tested two isolated parameter changes with a nearest-tenth settlement prototype. Each estimate below combines the paired change with the audited 100M baseline. The uncertainty is a 95% margin in percentage points. The repository Math retains the current parameter values pending a calibration decision.
+An independent matched 1M sample tested two isolated parameter changes with nearest-tenth settlement. Each estimate below combines the paired change with the audited 100M baseline. The uncertainty is a 95% margin in percentage points.
 
 | Scratch parameter | Estimated settled RTP | Effect |
 | --- | ---: | --- |
@@ -26,6 +26,10 @@ An independent matched 1M sample tested two isolated parameter changes with a ne
 | `CHAOS_EVENT_PAYOUT_SCALE` 10.56 → 15.00 | 96.0523% ± 0.2987 | Preserves the cluster paytable. Wins of at least 250× increased from 61 to 110 in the paired sample. |
 
 The approved rounding rule can add at most 0.05× per outcome with a nonzero raw payout, an increase of at most 1.105117 percentage points at the observed raw hit rate. The raw RTP gap to 96.00% is 3.077831 percentage points. After calibration, a fresh release-scale check must verify settled RTP, paid hit rate, volatility and the 10,000× cap.
+
+### v0.3.1 release candidate
+
+Math v0.3.1 sets `CHAOS_EVENT_PAYOUT_SCALE` to 15.00. This is the isolated calibration knob used to preserve the cluster paytable and feature trigger rates. It increases Chaos Event payouts, including Overcharge and Chaos Events nested under CHAOS CORE. Validation uses the independent `chaos-reels-settled-100m-v3-0..99` seed set and records the settled RTP interval, paid win bands and natural maximum-win occurrences. The weighted release LUT and its associated Books require their own validation.
 
 ## Client and assets
 

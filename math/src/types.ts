@@ -254,6 +254,9 @@ export interface SettlementSummary {
   nonZeroHits: number;
   nonZeroHitRate: number;
   maxWinCapHits: number;
+  maxObservedWin: number;
+  winBandRates: WinBandRates;
+  maxWinSeed?: string;
 }
 
 export interface SimulationSummary {

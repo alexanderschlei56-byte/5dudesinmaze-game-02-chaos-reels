@@ -46,6 +46,10 @@ assert.deepEqual(reported.stakeSettlement, {
   nonZeroHits,
   nonZeroHitRate: nonZeroHits / settlementSpins,
   maxWinCapHits: paid.filter((payout) => payout === maxWinUnits).length,
+  maxObservedWin: Math.max(...paid) / STAKE_PAYOUT_MULTIPLIER_SCALE,
+  winBandRates: Object.fromEntries([1, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000].map((band) => [
+    `atLeast${band}x`, paid.filter((payout) => payout >= band * STAKE_PAYOUT_MULTIPLIER_SCALE).length / settlementSpins,
+  ])),
 });
 
 const scatterBoard = Array.from({ length: BOARD_SIZE }, () =>

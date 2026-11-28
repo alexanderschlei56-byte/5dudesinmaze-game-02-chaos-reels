@@ -101,10 +101,9 @@ export const CHAOS_EVENT_WEIGHT_TOTAL = Object.values(CHAOS_EVENT_WEIGHTS).reduc
   0,
 );
 
-// First 100M gate at 10.4 measured 95.87458% RTP with the 96.00% target just
-// outside the empirical chunk-level 95% interval. Apply one isolated EV correction
-// using the previously measured event-scale slope, then validate on fresh 100M seeds.
-export const CHAOS_EVENT_PAYOUT_SCALE = 10.56;
+// The post-Scatter calibration uses the event payout factor to target 96.00%
+// settled RTP while preserving the cluster paytable and feature trigger rates.
+export const CHAOS_EVENT_PAYOUT_SCALE = 15.00;
 
 export const CHAOS_RUN_TRIGGER_RATE = 0.42;
 export const CHAOS_RUN_STARTING_LIVES = 3;

@@ -68,6 +68,16 @@ function aggregateStakeSettlement() {
   }
   const nonZeroHits = chunks.reduce((sum, chunk) => sum + chunk.nonZeroHits, 0);
   const capHits = chunks.reduce((sum, chunk) => sum + chunk.maxWinCapHits, 0);
+  const paidTail = chunks.every((chunk) => chunk.winBandRates && Number.isFinite(chunk.maxObservedWin))
+    ? {
+        maxObservedWin: Math.max(...chunks.map((chunk) => chunk.maxObservedWin)),
+        maxWinSeeds: chunks.flatMap((chunk) => chunk.maxWinSeed ? [chunk.maxWinSeed] : []),
+        winBandRates: Object.fromEntries(Object.keys(chunks[0].winBandRates).map((band) => [
+          band,
+          chunks.reduce((sum, chunk, index) => sum + chunk.winBandRates[band] * reports[index].spins, 0) / totalSpins,
+        ])),
+      }
+    : {};
   return {
     payoutMultiplierScale,
     totalPayoutUnits,
@@ -75,6 +85,7 @@ function aggregateStakeSettlement() {
     nonZeroHits,
     nonZeroHitRate: nonZeroHits / totalSpins,
     maxWinCapHits: capHits,
+    ...paidTail,
     ...(chunks.length > 1 ? summarizeChunkRtps(chunks.map(({ rtp }) => rtp)) : {}),
   };
 }
