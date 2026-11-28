@@ -22,7 +22,9 @@ import type { AudioCue } from './audio/types';
 import type { Board, PlaybackCascade, PlaybackOptions, PlaybackSequence, SymbolId } from './outcome';
 import {
   assertSpinPresentationOutcome,
+  type CascadePresentationMeta,
   type FeaturePresentation,
+  type OrderedPresentationStep,
   type PresentationState,
   type SpinPresentationOutcome
 } from './presentation';
@@ -67,9 +69,9 @@ const ALLOWED_TRANSITIONS: Record<PresentationState, readonly PresentationState[
   chain_update: ['match', 'chaos_ready', 'settle'],
   chaos_ready: ['free_spins', 'chaos_event', 'chaos_core', 'chaos_run', 'settle'],
   free_spins: ['chaos_event', 'chaos_core', 'chaos_run', 'settle'],
-  chaos_event: ['chaos_core', 'chaos_run', 'settle'],
-  chaos_core: ['chaos_run', 'settle'],
-  chaos_run: ['settle'],
+  chaos_event: ['free_spins', 'chaos_core', 'chaos_run', 'settle'],
+  chaos_core: ['free_spins', 'chaos_event', 'chaos_run', 'settle'],
+  chaos_run: ['free_spins', 'chaos_event', 'chaos_core', 'settle'],
   settle: ['idle']
 };
 
@@ -148,6 +150,28 @@ function createHitPanelEntry(cascade: PlaybackCascade, cascadeIndex: number, win
   };
 }
 
+function addCascadeHits(
+  entries: CascadeHitPanelEntry[], cascade: PlaybackCascade, index: number, legacyWin: number
+): CascadeHitPanelEntry[] {
+  if (!cascade.wins) return prependHitPanelEntry(entries, createHitPanelEntry(cascade, index, legacyWin));
+
+  const active = [cascade.chainMultiplier, cascade.specialMultiplier]
+    .filter((value): value is number => value !== undefined && value > 1);
+  const multiplierLabel = active.length ? active.map((value) => `${value}×`).join(' · ') : null;
+  const hits = cascade.wins.map((win) => ({
+    cascade: index + 1,
+    symbol: win.symbol,
+    count: win.cells.length,
+    winMultiplier: win.amount,
+    multiplierLabel
+  }));
+  return [...hits, ...entries].slice(0, 5);
+}
+
+function cascadeChainLabel(cascade: PlaybackCascade, chain: number): string {
+  return cascade.chainMultiplier === undefined ? formatChainLabel(chain) : `CHAIN ${chain} · ${cascade.chainMultiplier}×`;
+}
+
 export class SpinPresentationMachine {
   private snapshot: PresentationSnapshot = { ...EMPTY_SNAPSHOT };
 
@@ -202,12 +226,14 @@ export class SpinPresentationMachine {
           const meta = outcome.base.cascades[index];
           if (meta) {
             const previousWin = this.snapshot.win;
-            const chainLabel = formatChainLabel(meta.chain);
-            const entry = createHitPanelEntry(cascade, index, meta.winAfter - previousWin);
+            const chainLabel = cascadeChainLabel(cascade, meta.chain);
+            const special = cascade.specialMultiplier;
+            const featureLabel = special === undefined ? formatCascadeFeedback(cascade, chainLabel)
+              : special > 1 ? `MULTIPLIER · ${special}× · ${chainLabel}` : chainLabel;
             this.patch({
               chain: meta.chain,
-              featureLabel: formatCascadeFeedback(cascade, chainLabel),
-              hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, entry)
+              featureLabel,
+              hitPanel: addCascadeHits(this.snapshot.hitPanel, cascade, index, meta.winAfter - previousWin)
             });
           }
         },
@@ -219,7 +245,7 @@ export class SpinPresentationMachine {
           this.transition('cascade');
           if (cascade.removedCells.length) this.emitAudio([{ id: 'cascade_drop' }]);
         },
-        onGravityComplete: (_cascade, index) => {
+        onGravityComplete: (cascade, index) => {
           const meta = outcome.base.cascades[index];
           const previousChaosEnergy = this.snapshot.chaosEnergy;
           this.transition('chain_update');
@@ -228,7 +254,7 @@ export class SpinPresentationMachine {
               win: meta.winAfter,
               chain: meta.chain,
               chaosEnergy: meta.chaosEnergyAfter,
-              featureLabel: formatChainLabel(meta.chain)
+              featureLabel: cascadeChainLabel(cascade, meta.chain)
             });
             this.emitAudio(cuesForChainUpdate(meta.chain, previousChaosEnergy, meta.chaosEnergyAfter));
           }
@@ -255,28 +281,100 @@ export class SpinPresentationMachine {
     this.patch({ win: feature.winAfter, chaosEnergy: feature.chaosEnergyAfter, featureVfx: null });
   }
 
-  private async playFeatureBoard(feature: FeaturePresentation, motionScale: number): Promise<void> {
+  private async playFeatureBoard(feature: FeaturePresentation, motionScale: number, metadata?: CascadePresentationMeta[]): Promise<void> {
     await this.board.playSequence(feature.sequence, {
       motionScale,
       hooks: {
         onDropComplete: (board) => this.emitAudio(cuesForSymbolLand(board)),
         onCascadeStart: (cascade, index) => {
           const previousWin = this.snapshot.win;
-          const sequenceWin = feature.sequence.cascades.length === 1 ? feature.winAfter - previousWin : 0;
+          const meta = metadata?.[index];
+          const sequenceWin = meta ? meta.winAfter - previousWin : feature.sequence.cascades.length === 1 ? feature.winAfter - previousWin : 0;
           const cues = cuesForCascadeStart(cascade);
-          this.emitAudio(sequenceWin > 0 ? cues : cues.filter((cue) => cue.id !== 'match'));
+          this.emitAudio(sequenceWin > 0 || cascade.wins?.length ? cues : cues.filter((cue) => cue.id !== 'match'));
           this.patch({
-            hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, createHitPanelEntry(cascade, index, sequenceWin))
+            ...(meta ? { chain: meta.chain } : {}),
+            hitPanel: addCascadeHits(this.snapshot.hitPanel, cascade, index, sequenceWin)
           });
         },
         onHighlightComplete: (cascade) => this.emitAudio(cuesForCascadeImpact(cascade)),
         onRemovalComplete: (cascade) => {
           if (cascade.removedCells.length) this.emitAudio([{ id: 'cascade_drop' }]);
         },
-        onGravityComplete: () => this.emitAudio([{ id: 'refill' }]),
+        onGravityComplete: (_cascade, index) => {
+          const meta = metadata?.[index];
+          if (!meta) {
+            this.emitAudio([{ id: 'refill' }]);
+            return;
+          }
+          const previousChaosEnergy = this.snapshot.chaosEnergy;
+          this.patch({ win: meta.winAfter, chain: meta.chain, chaosEnergy: meta.chaosEnergyAfter });
+          this.emitAudio(cuesForChainUpdate(meta.chain, previousChaosEnergy, meta.chaosEnergyAfter));
+        },
         onRefillComplete: (cascade) => this.emitAudio(cuesForSymbolLand(cascade.boardAfterRefill, cascade.boardAfterRemoval))
       }
     });
+  }
+
+  private async playOrderedSteps(steps: OrderedPresentationStep[], motionScale: number): Promise<void> {
+    for (const step of steps) {
+      if (step.kind === 'scatter_award') {
+        const count = step.positions.length;
+        const entry = {
+          cascade: 0,
+          symbol: 'scatter' as const,
+          count,
+          winMultiplier: step.winAfter - this.snapshot.win,
+          multiplierLabel: null
+        };
+        const focusX = (step.positions.reduce((sum, position) => sum + position.col + 0.5, 0) / count) * 100 / 7;
+        const focusY = (step.positions.reduce((sum, position) => sum + position.row + 0.5, 0) / count) * 100 / 7;
+        const featureLabel = `SCATTER · ${step.freeSpins} FREE SPINS`;
+        const profile = resolveFreeSpinsVfx(1, step.freeSpins);
+        this.patch({
+          win: step.winAfter, chain: 0, featureLabel,
+          featureVfx: { ...profile, label: featureLabel, focusX, focusY, affectedCells: count },
+          hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, entry)
+        });
+        this.emitAudio([{ id: 'bonus_trigger' }]);
+        await delay(profile.durationMs * motionScale);
+        continue;
+      }
+
+      let state: PresentationState;
+      let profile: FeatureVfxProfile;
+      let featureLabel = step.label;
+      if (step.kind === 'free_spins_round') {
+        state = 'free_spins';
+        profile = resolveFreeSpinsVfx(step.spin, step.spinsRemaining);
+        featureLabel = `FREE SPINS · ${step.spin} · ${step.spinsRemaining} LEFT`;
+      } else if (step.kind === 'chaos_run_round') {
+        state = 'chaos_run';
+        profile = resolveChaosRunVfx(step.level, step.livesAfter);
+        featureLabel = `CHAOS RUN · R${step.round} · L${step.level} · ${step.livesAfter} LIFE${step.livesAfter === 1 ? '' : 'S'}`;
+      } else if (step.kind === 'chaos_event') {
+        state = 'chaos_event';
+        profile = resolveChaosEventVfx(step.eventId);
+      } else {
+        state = 'chaos_core';
+        profile = resolveChaosCoreVfx();
+      }
+
+      if (this.snapshot.state !== state) this.transition(state);
+      const transform = step.kind === 'chaos_event' ? { positions: step.transformPositions, gravity: step.gravity } : undefined;
+      const featureVfx = withFeatureSpatialProfile(profile, step.sequence, transform);
+      this.patch({ chain: 0, featureLabel, featureVfx });
+      if (step.kind === 'chaos_run_round' && step.round === 1) this.emitAudio([{ id: 'bonus_trigger' }]);
+      this.emitAudio([cueForFeature(featureVfx)]);
+      if (step.kind === 'chaos_core' && step.introOnly) {
+        this.board.showBoard(step.sequence.initialBoard);
+        await delay(profile.durationMs * motionScale);
+      } else {
+        await this.playFeatureBoard(step, motionScale, step.cascades);
+      }
+      this.patch({ win: step.winAfter, chaosEnergy: step.chaosEnergyAfter, featureVfx: null });
+      await delay(80 * motionScale);
+    }
   }
 
   async play(outcome: SpinPresentationOutcome, options: PlayOptions = {}): Promise<void> {
@@ -303,13 +401,19 @@ export class SpinPresentationMachine {
       await delay(90 * motionScale);
       await this.playBase(outcome, motionScale);
 
-      const hasFeature = Boolean(outcome.freeSpins || outcome.chaosEvent || outcome.chaosCore || outcome.chaosRun);
+      const hasFeature = Boolean(outcome.featureSteps?.length || outcome.freeSpins || outcome.chaosEvent || outcome.chaosCore || outcome.chaosRun);
       if (hasFeature) {
         this.transition('chaos_ready');
-        this.patch({ featureLabel: outcome.freeSpins ? 'FREE SPINS' : 'CHAOS READY', chain: 0, featureVfx: null });
-        this.emitAudio([{ id: outcome.freeSpins ? 'bonus_trigger' : 'chaos_ready' }]);
-        await delay(180 * motionScale);
+        const firstStep = outcome.featureSteps?.[0];
+        if (firstStep?.kind !== 'scatter_award') {
+          const featureLabel = firstStep?.label ?? (outcome.freeSpins ? 'FREE SPINS' : 'CHAOS READY');
+          this.patch({ featureLabel, chain: 0, featureVfx: null });
+          this.emitAudio([{ id: outcome.freeSpins ? 'bonus_trigger' : 'chaos_ready' }]);
+          await delay(180 * motionScale);
+        }
       }
+
+      if (outcome.featureSteps) await this.playOrderedSteps(outcome.featureSteps, motionScale);
 
       if (outcome.freeSpins) {
         this.transition('free_spins');

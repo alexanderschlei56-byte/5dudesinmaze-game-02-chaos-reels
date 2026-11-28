@@ -169,6 +169,71 @@ export interface EngineOptions {
   coreEnabled?: boolean;
 }
 
+export type RecordedCascade = CascadeResult & Required<Pick<
+  CascadeResult,
+  "boardBefore" | "boardAfterRemoval" | "boardAfterRefill"
+>>;
+
+export interface SpinTraceSequence {
+  initialBoard: Board;
+  finalBoard: Board;
+  gravity: GravityDirection;
+  cascades: RecordedCascade[];
+  totalWin: number;
+  chaosMeter: number;
+  chaosThresholdReached: boolean;
+}
+
+export interface SpinTraceChaosEvent {
+  type: "chaos_event";
+  event: ChaosEventId;
+  boardBefore: Board;
+  removedCells: Position[];
+  boardAfterRemoval?: Board;
+  sequence: SpinTraceSequence;
+}
+
+export interface SpinTraceChaosRun {
+  type: "chaos_run";
+  totalWin: number;
+  finalLevel: number;
+  finalLives: number;
+  rounds: (Omit<ChaosRunRound, "cascades"> & { sequence: SpinTraceSequence })[];
+}
+
+export interface SpinTraceFreeSpins {
+  type: "free_spins";
+  totalWin: number;
+  rounds: (Omit<FreeSpinsRound, "cascades"> & { sequence: SpinTraceSequence })[];
+}
+
+export type SpinTraceCoreStep = SpinTraceChaosEvent | SpinTraceChaosRun | {
+  type: "chaos_core_sequence";
+  sequence: SpinTraceSequence;
+  rebuildRound?: number;
+};
+
+export type SpinTraceStep = SpinTraceChaosEvent | SpinTraceChaosRun | SpinTraceFreeSpins | {
+  type: "base";
+  sequence: SpinTraceSequence;
+} | {
+  type: "scatter_award";
+  board: Board;
+  trigger: ScatterTrigger;
+} | {
+  type: "chaos_core";
+  outcome: ChaosCoreOutcome;
+  boardBefore: Board;
+  finalBoard: Board;
+  totalWin: number;
+  steps: SpinTraceCoreStep[];
+};
+
+export interface TracedSpinResult {
+  result: SpinResult;
+  trace: SpinTraceStep[];
+}
+
 export interface WinBandRates {
   atLeast1x: number;
   atLeast10x: number;

@@ -1,4 +1,4 @@
-import { positionKey, type Board, type PlaybackSequence, type Position } from '../outcome';
+import { positionKey, type Board, type GravityDirection, type PlaybackSequence, type Position } from '../outcome';
 import type { FeatureVfxProfile } from './featureVfx';
 
 function changedPositions(before: Board, after: Board): Position[] {
@@ -30,17 +30,18 @@ function collectAffectedPositions(sequence: PlaybackSequence): Position[] {
 
 export function withFeatureSpatialProfile(
   profile: FeatureVfxProfile,
-  sequence: PlaybackSequence
+  sequence: PlaybackSequence,
+  transform?: { positions?: Position[]; gravity?: GravityDirection }
 ): FeatureVfxProfile {
-  const affected = collectAffectedPositions(sequence);
-  const firstCascade = sequence.cascades[0];
+  const affected = transform?.positions ?? collectAffectedPositions(sequence);
+  const direction = transform?.gravity ?? sequence.cascades[0]?.gravity;
 
   if (affected.length === 0) {
     return {
       ...profile,
       focusX: 50,
       focusY: 50,
-      ...(firstCascade ? { direction: firstCascade.gravity } : {}),
+      ...(direction ? { direction } : {}),
       affectedCells: 0
     };
   }
@@ -52,7 +53,7 @@ export function withFeatureSpatialProfile(
     ...profile,
     focusX: ((col + 0.5) / 7) * 100,
     focusY: ((row + 0.5) / 7) * 100,
-    ...(firstCascade ? { direction: firstCascade.gravity } : {}),
+    ...(direction ? { direction } : {}),
     affectedCells: affected.length
   };
 }

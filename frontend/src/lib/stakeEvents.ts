@@ -1,14 +1,19 @@
-import { MAX_WIN_MULTIPLIER } from '../../../math/src/config.js';
+import { MAX_WIN_MULTIPLIER, MIN_CLUSTER_SIZE } from '../../../math/src/config.js';
+import { NORMAL_SYMBOLS } from '../../../math/src/types.js';
+import { planCascadeMotion } from './animation/boardMotion';
+import { CHAOS_EVENT_VFX_IDS, type ChaosEventVfxId } from './animation/featureVfx';
 import {
   PLAYBACK_MULTIPLIER_VALUES,
   assertBoard,
   assertPlaybackSequence,
+  positionKey,
   type Board,
   type GravityDirection,
   type PlaybackCascade,
   type PlaybackMultiplierActivation,
   type PlaybackMultiplierValue,
   type PlaybackSequence,
+  type PlaybackWin,
   type Position
 } from './outcome';
 import {
@@ -16,11 +21,13 @@ import {
   type ChaosRunRoundPresentation,
   type FeaturePresentation,
   type FreeSpinRoundPresentation,
+  type OrderedPresentationStep,
   type ReplayAuditMetadata,
   type SpinPresentationOutcome
 } from './presentation';
 
 export const CHAOS_REELS_EVENT_CONTRACT_VERSION = '1';
+export const CHAOS_REELS_ORDERED_EVENT_CONTRACT_VERSION = '2';
 export const STAKE_PAYOUT_MULTIPLIER_SCALE = 100;
 const MAX_BOOK_PAYOUT_MULTIPLIER = MAX_WIN_MULTIPLIER * STAKE_PAYOUT_MULTIPLIER_SCALE;
 
@@ -56,6 +63,9 @@ type CascadeEvent = EventBase & {
   boardAfterRefill: Board;
   removedCells: Position[];
   multipliers?: PlaybackMultiplierActivation[];
+  wins?: PlaybackWin[];
+  chainMultiplier?: number;
+  specialMultiplier?: number;
   winAfter: number;
   chain: number;
   chaosEnergyAfter: number;
@@ -74,6 +84,10 @@ type FeatureStartEvent = EventBase & {
   livesAfter?: number;
   spin?: number;
   spinsRemaining?: number;
+  eventId?: ChaosEventVfxId;
+  introOnly?: boolean;
+  transformPositions?: Position[];
+  gravity?: GravityDirection;
 };
 
 type FeatureEndEvent = EventBase & {
@@ -93,11 +107,19 @@ type FinalEvent = EventBase & {
   capped: boolean;
 };
 
-type ChaosReelsEvent = SpinStartEvent | CascadeEvent | FeatureStartEvent | FeatureEndEvent | FinalEvent;
+type ScatterAwardEvent = EventBase & {
+  type: 'scatter_award';
+  positions: Position[];
+  freeSpins: number;
+  winAfter: number;
+};
+
+type ChaosReelsEvent = SpinStartEvent | CascadeEvent | FeatureStartEvent | FeatureEndEvent | FinalEvent | ScatterAwardEvent;
 
 type ActiveFeature = {
   start: FeatureStartEvent;
   cascades: PlaybackCascade[];
+  meta: { winAfter: number; chain: number; chaosEnergyAfter: number }[];
 };
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {
@@ -191,7 +213,18 @@ function optionalAudit(record: Record<string, unknown>, label: string): ReplayAu
   return result;
 }
 
-function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
+function winningClusters(record: Record<string, unknown>, label: string): PlaybackWin[] {
+  if (!Array.isArray(record.wins) || record.wins.length === 0) throw new Error(`${label}.wins must contain winning clusters`);
+  return record.wins.map((value, index) => {
+    const winLabel = `${label}.wins[${index}]`;
+    const win = asRecord(value, winLabel);
+    const symbol = NORMAL_SYMBOLS.find((candidate) => candidate === win.symbol);
+    if (!symbol) throw new Error(`${winLabel}.symbol must be a normal symbol`);
+    return { symbol, cells: positionsField(win, 'cells', winLabel), amount: winField(win, 'amount', winLabel) };
+  });
+}
+
+function parseEvent(value: unknown, expectedIndex: number, ordered = false): ChaosReelsEvent {
   const label = `events[${expectedIndex}]`;
   const record = asRecord(value, label);
   const index = integerField(record, 'index', label);
@@ -223,7 +256,7 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
     if (chain < 1 || chaosEnergyAfter < 0 || chaosEnergyAfter > 100) {
       throw new Error(`${label} contains invalid cumulative values`);
     }
-    return {
+    const base: CascadeEvent = {
       index,
       type,
       id: stringField(record, 'id', label),
@@ -238,6 +271,11 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
       chain,
       chaosEnergyAfter
     };
+    if (!ordered) return base;
+    const chainMultiplier = numberField(record, 'chainMultiplier', label);
+    const specialMultiplier = numberField(record, 'specialMultiplier', label);
+    if (chainMultiplier < 1 || specialMultiplier < 1) throw new Error(`${label} has invalid multipliers`);
+    return { ...base, wins: winningClusters(record, label), chainMultiplier, specialMultiplier };
   }
 
   if (type === 'feature_start') {
@@ -264,7 +302,28 @@ function parseEvent(value: unknown, expectedIndex: number): ChaosReelsEvent {
       if (spin < 1 || spinsRemaining < 0) throw new Error(`${label} has invalid Free Spins metadata`);
       return { ...base, spin, spinsRemaining };
     }
+    if (ordered && phase === 'chaos_event') {
+      const eventId = CHAOS_EVENT_VFX_IDS.find((candidate) => candidate === record.eventId);
+      if (!eventId) throw new Error(`${label}.eventId is unsupported`);
+      const transformPositions = record.transformPositions === undefined ? undefined : positionsField(record, 'transformPositions', label);
+      if (transformPositions && new Set(transformPositions.map(positionKey)).size !== transformPositions.length) {
+        throw new Error(`${label}.transformPositions contains duplicates`);
+      }
+      const gravity = record.gravity;
+      if (gravity !== undefined && gravity !== 'down' && gravity !== 'up') throw new Error(`${label}.gravity must be down or up`);
+      return { ...base, eventId, transformPositions, gravity };
+    }
+    if (ordered && phase === 'chaos_core' && record.introOnly !== undefined) {
+      return { ...base, introOnly: booleanField(record, 'introOnly', label) };
+    }
     return base;
+  }
+
+  if (ordered && type === 'scatter_award') {
+    const positions = positionsField(record, 'positions', label);
+    const freeSpins = integerField(record, 'freeSpins', label);
+    if (positions.length < 3 || positions.length > 7 || freeSpins < 1) throw new Error(`${label} contains an invalid Scatter award`);
+    return { index, type, positions, freeSpins, winAfter: winField(record, 'winAfter', label) };
   }
 
   if (type === 'feature_end') {
@@ -329,6 +388,86 @@ function sequenceFromFeature(feature: ActiveFeature): PlaybackSequence {
   return sequence;
 }
 
+function winningCellsAreConnected(cells: Position[], keys: ReadonlySet<string>): boolean {
+  const [first] = cells;
+  if (!first) return false;
+  const seen = new Set([positionKey(first)]);
+  const queue = [first];
+  for (const { row, col } of queue) {
+    for (const adjacent of [{ row: row - 1, col }, { row: row + 1, col }, { row, col: col - 1 }, { row, col: col + 1 }]) {
+      const key = positionKey(adjacent);
+      if (!keys.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      queue.push(adjacent);
+    }
+  }
+  return seen.size === cells.length;
+}
+
+function assertOrderedCascade(event: CascadeEvent, expectedBoard: Board, chain: number, previousWin: number): void {
+  const label = `cascade ${event.id}`;
+  if (!boardsEqual(expectedBoard, event.boardBefore) || event.chain !== chain) {
+    throw new Error(`${label} does not follow the previous board and chain`);
+  }
+  const removed = new Set(event.removedCells.map(positionKey));
+  if (removed.size !== event.removedCells.length || removed.size === 0) {
+    throw new Error(`${label} requires distinct removed cells`);
+  }
+  for (const [row, cells] of event.boardBefore.entries()) {
+    for (const [col, symbol] of cells.entries()) {
+      const expectedSymbol = removed.has(positionKey({ row, col })) ? null : symbol;
+      if (symbol === null || event.boardAfterRemoval[row]?.[col] !== expectedSymbol || event.boardAfterRefill[row]?.[col] === null) {
+        throw new Error(`${label} contains an invalid removal or incomplete board`);
+      }
+    }
+  }
+  planCascadeMotion(event.boardAfterRemoval, event.boardAfterRefill, event.gravity);
+
+  const wins = event.wins ?? [];
+  for (const win of wins) {
+    const unique = new Set(win.cells.map(positionKey));
+    const hasSymbol = win.cells.some(({ row, col }) => event.boardBefore[row]?.[col] === win.symbol);
+    const matches = win.cells.every(({ row, col }) => {
+      const current = event.boardBefore[row]?.[col];
+      return removed.has(positionKey({ row, col })) && (current === win.symbol || current === 'wild');
+    });
+    if (unique.size !== win.cells.length || unique.size < MIN_CLUSTER_SIZE || !hasSymbol || !matches || !winningCellsAreConnected(win.cells, unique)) {
+      throw new Error(`${label} contains invalid winning positions for ${win.symbol}`);
+    }
+  }
+
+  const paid = wins.reduce((total, win) => total + win.amount, 0);
+  if (event.winAfter < previousWin || Math.abs(event.winAfter - previousWin - paid) > 1e-8) {
+    throw new Error(`${label} winning amounts do not match the cumulative payout`);
+  }
+}
+
+function orderedFeatureStep(feature: ActiveFeature, event: FeatureEndEvent, sequence: PlaybackSequence): OrderedPresentationStep {
+  const { start, meta } = feature;
+  const common = {
+    id: start.id,
+    label: start.label,
+    sequence,
+    cascades: meta,
+    winAfter: event.winAfter,
+    chaosEnergyAfter: event.chaosEnergyAfter
+  };
+  if (start.phase === 'chaos_event' && start.eventId) {
+    return { ...common, kind: start.phase, eventId: start.eventId, transformPositions: start.transformPositions, gravity: start.gravity };
+  }
+  if (start.phase === 'chaos_core') {
+    if (start.introOnly && meta.length > 0) throw new Error(`CORE intro ${start.id} cannot contain cascades`);
+    return { ...common, kind: start.phase, introOnly: start.introOnly ?? false };
+  }
+  if (start.phase === 'free_spins_round' && start.spin !== undefined && start.spinsRemaining !== undefined) {
+    return { ...common, kind: start.phase, spin: start.spin, spinsRemaining: start.spinsRemaining };
+  }
+  if (start.phase === 'chaos_run_round' && start.round !== undefined && start.level !== undefined && start.livesAfter !== undefined) {
+    return { ...common, kind: start.phase, round: start.round, level: start.level, livesAfter: start.livesAfter };
+  }
+  throw new Error(`feature ${start.id} is missing ${start.phase} metadata`);
+}
+
 export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): SpinPresentationOutcome {
   if (!envelope.roundId.trim()) throw new Error('roundId is required');
   if (!String(envelope.simulationId).trim()) throw new Error('simulationId is required');
@@ -339,14 +478,15 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
   if (envelope.payoutMultiplier > MAX_BOOK_PAYOUT_MULTIPLIER) throw new Error('payoutMultiplier exceeds the maximum win');
   if (!Array.isArray(envelope.events) || envelope.events.length < 2) throw new Error('events must contain spin_start and final');
 
-  const events = envelope.events.map((event, index) => parseEvent(event, index));
-  const start = events[0];
-  const final = events.at(-1);
-  if (start?.type !== 'spin_start') throw new Error('first event must be spin_start');
-  if (final?.type !== 'final') throw new Error('last event must be final');
-  if (start.contractVersion !== CHAOS_REELS_EVENT_CONTRACT_VERSION) {
+  const start = parseEvent(envelope.events[0], 0);
+  if (start.type !== 'spin_start') throw new Error('first event must be spin_start');
+  const ordered = start.contractVersion === CHAOS_REELS_ORDERED_EVENT_CONTRACT_VERSION;
+  if (!ordered && start.contractVersion !== CHAOS_REELS_EVENT_CONTRACT_VERSION) {
     throw new Error(`unsupported event contract version ${start.contractVersion}`);
   }
+  const events = envelope.events.slice(1).map((event, index) => parseEvent(event, index + 1, ordered));
+  const final = events.at(-1);
+  if (final?.type !== 'final') throw new Error('last event must be final');
 
   const baseCascades: PlaybackCascade[] = [];
   const baseMeta: { winAfter: number; chain: number; chaosEnergyAfter: number }[] = [];
@@ -355,13 +495,44 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
   let chaosCore: FeaturePresentation | undefined;
   const freeSpinRounds: FreeSpinRoundPresentation[] = [];
   const chaosRunRounds: ChaosRunRoundPresentation[] = [];
+  const featureSteps: OrderedPresentationStep[] = [];
+  const orderedIds = new Set<string>();
+  let baseClosed = false;
+  let lastOrderedWin = 0;
+  let awardedSpins = 0;
+  let freeSpinCount = 0;
 
-  for (const event of events.slice(1, -1)) {
+  for (const event of events.slice(0, -1)) {
     if (event.type === 'spin_start' || event.type === 'final') throw new Error(`${event.type} cannot appear in the middle of an event stream`);
 
     if (event.type === 'feature_start') {
       if (activeFeature) throw new Error(`feature ${activeFeature.start.id} was not closed before ${event.id}`);
-      activeFeature = { start: event, cascades: [] };
+      if (ordered) {
+        if (orderedIds.has(event.id)) throw new Error(`duplicate event id ${event.id}`);
+        orderedIds.add(event.id);
+        if (event.phase === 'free_spins_round') {
+          freeSpinCount += 1;
+          if (event.spin !== freeSpinCount || event.spinsRemaining !== awardedSpins - freeSpinCount) {
+            throw new Error(`feature ${event.id} does not match the Scatter spin count`);
+          }
+        }
+      }
+      baseClosed = true;
+      activeFeature = { start: event, cascades: [], meta: [] };
+      continue;
+    }
+
+    if (event.type === 'scatter_award') {
+      if (activeFeature || baseClosed || awardedSpins > 0) throw new Error('Scatter must be awarded once just after the base sequence');
+      const board = baseCascades.at(-1)?.boardAfterRefill ?? start.initialBoard;
+      if (new Set(event.positions.map(positionKey)).size !== event.positions.length ||
+          board.flat().filter((symbol) => symbol === 'scatter').length !== event.positions.length ||
+          !event.positions.every(({ row, col }) => board[row]?.[col] === 'scatter') ||
+          event.winAfter < lastOrderedWin) throw new Error('Scatter award does not match the base board or its payout');
+      awardedSpins = event.freeSpins;
+      lastOrderedWin = event.winAfter;
+      baseClosed = true;
+      featureSteps.push({ kind: 'scatter_award', positions: event.positions, freeSpins: event.freeSpins, winAfter: event.winAfter });
       continue;
     }
 
@@ -373,17 +544,29 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
         boardAfterRemoval: event.boardAfterRemoval,
         boardAfterRefill: event.boardAfterRefill,
         removedCells: event.removedCells,
-        ...(event.multipliers ? { multipliers: event.multipliers } : {})
+        ...(event.multipliers ? { multipliers: event.multipliers } : {}),
+        ...(ordered ? { wins: event.wins, chainMultiplier: event.chainMultiplier, specialMultiplier: event.specialMultiplier } : {})
       };
+      const meta = { winAfter: event.winAfter, chain: event.chain, chaosEnergyAfter: event.chaosEnergyAfter };
+      if (ordered) {
+        if (orderedIds.has(event.id)) throw new Error(`duplicate event id ${event.id}`);
+        orderedIds.add(event.id);
+        if (!activeFeature && baseClosed) throw new Error(`base cascade ${event.id} follows a feature`);
+        const cascades = activeFeature?.cascades ?? baseCascades;
+        const previousBoard = cascades.at(-1)?.boardAfterRefill ?? activeFeature?.start.initialBoard ?? start.initialBoard;
+        assertOrderedCascade(event, previousBoard, cascades.length + 1, lastOrderedWin);
+        lastOrderedWin = event.winAfter;
+      }
 
       if (!activeFeature) {
         if (event.source !== 'base') throw new Error(`cascade ${event.id} has source ${event.source} without active feature`);
         baseCascades.push(playback);
-        baseMeta.push({ winAfter: event.winAfter, chain: event.chain, chaosEnergyAfter: event.chaosEnergyAfter });
+        baseMeta.push(meta);
       } else {
         const expected = expectedCascadeSource(activeFeature.start.phase);
         if (event.source !== expected) throw new Error(`cascade ${event.id} source ${event.source} does not match active phase ${activeFeature.start.phase}`);
         activeFeature.cascades.push(playback);
+        if (ordered) activeFeature.meta.push(meta);
       }
       continue;
     }
@@ -396,6 +579,13 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
       const sequence = sequenceFromFeature(activeFeature);
       const expectedFinal = sequence.cascades.at(-1)?.boardAfterRefill ?? sequence.initialBoard;
       if (!boardsEqual(expectedFinal, event.finalBoard)) throw new Error(`feature ${event.id} finalBoard does not match its playback sequence`);
+
+      if (ordered) {
+        featureSteps.push(orderedFeatureStep(activeFeature, event, sequence));
+        if (Math.abs(event.winAfter - lastOrderedWin) > 1e-8) throw new Error(`feature ${event.id} winAfter does not match its cascades`);
+        activeFeature = null;
+        continue;
+      }
 
       if (event.phase === 'chaos_event') {
         if (chaosEvent) throw new Error('multiple chaos_event phases are not supported in v1');
@@ -449,6 +639,9 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
   }
 
   if (activeFeature) throw new Error(`feature ${activeFeature.start.id} was not closed`);
+  if (ordered && freeSpinCount !== awardedSpins && !final.capped) {
+    throw new Error('Book does not contain the awarded Free Spins');
+  }
 
   const baseSequence: PlaybackSequence = {
     id: `${envelope.roundId}:base`,
@@ -469,6 +662,7 @@ export function parseStakeRoundToPresentation(envelope: StakeRoundEnvelope): Spi
     ...(chaosEvent ? { chaosEvent } : {}),
     ...(chaosCore ? { chaosCore } : {}),
     ...(chaosRunRounds.length > 0 ? { chaosRun: { id: `${envelope.roundId}:chaos-run`, rounds: chaosRunRounds } } : {}),
+    ...(ordered ? { featureSteps } : {}),
     totalWin: final.totalWin,
     finalChaosEnergy: final.finalChaosEnergy,
     finalBoard: final.finalBoard,

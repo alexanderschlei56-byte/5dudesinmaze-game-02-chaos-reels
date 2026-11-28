@@ -10,7 +10,20 @@ The post-fix 100M sample measured **92.922169% RTP** with a 95% interval of **92
 
 The 100 uniquely seeded one-million-round jobs all completed simulation at commit `bb6ed9ea009b05163b4075942f7f25df0bffe995`. GitHub rejected artifact uploads on storage quota. The report was reconstructed from all 100 job logs and passed through the existing `simulations/aggregate.mjs`. [Math Validation run](https://github.com/alexanderschlei56-byte/5dudesinmaze-game-02-chaos-reels/actions/runs/46177599696)
 
-Stake Math SDK checks cover the pinned upstream tests and example book generation on Python 3.12 and 3.13. CHAOS REELS still needs its own export and validation of the Studio index, lookup CSV and compressed Books. That export must include complete authoritative boards for zero-win base and feature rounds and preserve the order of repeated or nested features. The pinned SDK rejects LUT payout `129` for the reproduced 1.286× award because it requires 0.10× increments. Confirm the payout precision with Studio before changing real payouts, then verify the weighted Books at that precision. Operator staging must exercise wallet play, active-round resume, settlement and public replay using the actual exported Books.
+Stake Math SDK checks cover the pinned upstream tests and example book generation on Python 3.12 and 3.13. The ordered Book v2 pipeline records authoritative boards for zero-win base and feature rounds and preserves the order of repeated or nested features. The encoder validates each generated Book through the production decoder. The package writer produces the Studio index, lookup CSV and compressed Books. A fixture export has passed the pinned SDK's format and payout-parity checks. [Book v2 contract and export commands](stake-event-contract-v2.md)
+
+The pinned SDK requires 0.10× increments and rejects LUT payout `129` for the reproduced 1.286× award. The producer requires an explicit settlement policy and approved seed weights. The release rounding rule, calibrated Math and weighted release-Book validation remain open. Operator staging must exercise wallet play, active-round resume, settlement and public replay using those release Books.
+
+### Calibration diagnostic
+
+An independent matched 1M sample tested two isolated parameter changes and a test-only nearest-tenth policy. Each estimate below combines the paired change with the audited 100M baseline. The uncertainty is a 95% margin in percentage points. The repository Math retains the current parameter values.
+
+| Scratch parameter | Estimated settled RTP | Effect |
+| --- | ---: | --- |
+| `BASE_PAYOUT_SCALE` 12.86 → 13.2875 | 95.9873% ± 0.1246 | Changes the cluster paytable and all cluster-based feature awards |
+| `CHAOS_EVENT_PAYOUT_SCALE` 10.56 → 15.00 | 96.0523% ± 0.2987 | Preserves the cluster paytable. Wins of at least 250× increased from 61 to 110 in the paired sample. |
+
+Rounding up to the next 0.10× can add less than 0.10× per winning outcome. At the observed 22.102346% hit rate, that could add less than 2.210235 percentage points. The gap to 96.00% is 3.077831 percentage points. The selected calibration needs a fresh release-scale check of paid RTP, hit rate, volatility and the 10,000× cap after settlement.
 
 ## Client and assets
 
