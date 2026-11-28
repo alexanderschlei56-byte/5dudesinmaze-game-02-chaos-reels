@@ -54,13 +54,6 @@
     error: null
   };
 
-  const DEV_LAUNCH: StakeLaunchParams = {
-    sessionID: 'development-session',
-    lang: 'en',
-    device: 'desktop',
-    rgsUrl: 'https://mock.rgs.local'
-  };
-
   const TURBO_MOTION_SCALE = 0.42;
   const EMPTY_BOARD: Board = Array.from({ length: 7 }, () => Array<null>(7).fill(null));
   const SANDBOX_ENABLED = import.meta.env.DEV || import.meta.env.MODE === 'sandbox';
@@ -305,14 +298,15 @@
         return;
       }
 
-      launchParams = paidLaunch ?? DEV_LAUNCH;
       let client: StakeRgsClient;
       if (paidLaunch) {
+        launchParams = paidLaunch;
         client = new StakeRgsClient(paidLaunch);
       } else if (SANDBOX_ENABLED) {
         const { createMockRgsTransport } = await import('./lib/mockRgs');
         const mockResume = new URL(url).searchParams.get('mockResume') === '1';
-        client = new StakeRgsClient(DEV_LAUNCH, createMockRgsTransport({ resumeActiveRound: mockResume }));
+        launchParams = { sessionID: 'development-session', lang: 'en', device: 'desktop', rgsUrl: 'https://mock.rgs.local' };
+        client = new StakeRgsClient(launchParams, createMockRgsTransport({ resumeActiveRound: mockResume }));
       } else {
         throw new Error('A Stake session is required.');
       }
@@ -363,7 +357,7 @@
 <main class="game-shell">
   <header class="topbar">
     <div class="brand">
-      <span class="eyebrow">5DUDESinMAZE{connectionMode === 'sandbox' ? ' · SANDBOX' : connectionMode === 'replay' ? ' · REPLAY' : ''}</span>
+      <span class="eyebrow" class:mode-label={connectionMode === 'sandbox' || connectionMode === 'replay'}>5DUDESinMAZE{connectionMode === 'sandbox' ? ' · SANDBOX' : connectionMode === 'replay' ? ' · REPLAY' : ''}</span>
       <strong>CHAOS REELS</strong>
     </div>
 
@@ -446,6 +440,7 @@
       <div>
         <span class="eyebrow">{connectionMode === 'stake' ? 'LIVE RGS SESSION' : connectionMode === 'sandbox' ? 'DETERMINISTIC SANDBOX' : connectionMode === 'replay' ? 'REPLAY' : 'GAME INFORMATION'}</span>
         <h2>CHAOS REELS</h2>
+        <p class="muted-copy">SPIN. MATCH. BREAK EVERYTHING.</p>
 
         <nav class="info-tabs" aria-label="Game information sections">
           <button class:active={infoTab === 'rules'} type="button" onclick={() => (infoTab = 'rules')}>RULES</button>

@@ -17,6 +17,7 @@ button, select { font: inherit; }
   --safe-left: max(10px, env(safe-area-inset-left));
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: 100dvw;
   height: 100dvh;
@@ -234,7 +235,7 @@ button, select { font: inherit; }
   .topbar { min-height: 42px; }
   .brand strong { font-size: 18px; }
   .meter-panel { width: 90vw; max-width: calc(100vw - var(--safe-left) - var(--safe-right)); }
-  .playfield { --board-size: min(100vw, 74vh); place-items: center; padding: 0; }
+  .playfield { --board-size: min(calc(100dvw - var(--safe-left) - var(--safe-right)), 74dvh); place-items: center; padding: 0; }
   .hit-panel-slot { display: none; }
   .chain-badge { top: 6px; right: 2px; min-width: 54px; padding: 6px 8px; transform: scale(.92); transform-origin: top right; }
   .state-badge { top: 6px; left: 2px; max-width: 45vw; padding: 6px 8px; transform: scale(.92); transform-origin: top left; }
@@ -250,6 +251,7 @@ button, select { font: inherit; }
   .game-shell { --safe-top: max(6px, env(safe-area-inset-top)); --safe-bottom: max(6px, env(safe-area-inset-bottom)); }
   .topbar { min-height: 34px; }
   .eyebrow { display: none; }
+  .eyebrow.mode-label { display: block; font-size: 8px; letter-spacing: .10em; }
   .brand strong { font-size: 15px; }
   .icon-button { padding: 6px 8px; font-size: 10px; }
   .meter-labels { font-size: 9px; }
@@ -262,7 +264,7 @@ button, select { font: inherit; }
 @media (orientation: landscape) and (max-height: 520px) {
   .game-shell {
     --landscape-header: 48px;
-    --landscape-hud: max(80px, 16vw);
+    --landscape-hud: max(120px, 16vw);
     --landscape-gap: 10px;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr) var(--landscape-hud);
@@ -281,10 +283,11 @@ button, select { font: inherit; }
   }
   .board-frame { transform: none; }
   .hit-panel-slot { display: none; }
-  .hud { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding: 0; border-top: 0; background: transparent; }
+  .hud { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding: 0; border-top: 0; background: linear-gradient(180deg, transparent, rgba(8,7,12,.82) 30%, rgba(8,7,12,.82) 70%, transparent); }
   .balance, .win { justify-self: auto; align-items: center; text-align: center; }
-  .bet-control { grid-template-columns: 28px 1fr 28px; }
-  .bet-control button { width: 28px; height: 28px; }
+  .bet-control { grid-template-columns: 32px minmax(44px, 1fr) 32px; gap: 4px; }
+  .bet-control .stat { min-width: 0; }
+  .bet-control button { width: 32px; height: 36px; }
   .spin-button { width: min(66px, 14vh); }
   .state-badge { left: 4px; top: 4px; max-width: 34vw; }
 }

@@ -36,8 +36,15 @@ test('production shell stays readable and usable across browser/device projects'
   expect(Math.abs(boardBox.width - boardBox.height)).toBeLessThanOrEqual(3);
   expect(Math.min(boardBox.width, boardBox.height)).toBeGreaterThanOrEqual(220);
   expect(boardBox.width / Math.min(viewport.width, viewport.height)).toBeGreaterThanOrEqual(0.55);
+  expect(boardBox.x).toBeGreaterThanOrEqual(0);
+  expect(boardBox.x + boardBox.width).toBeLessThanOrEqual(viewport.width + 1);
   expect(spinBox.width).toBeGreaterThanOrEqual(54);
   expect(spinBox.height).toBeGreaterThanOrEqual(54);
+  expect(spinBox.y).toBeGreaterThanOrEqual(0);
+  expect(spinBox.y + spinBox.height).toBeLessThanOrEqual(viewport.height + 1);
+  const menuBox = await page.getByRole('button', { name: 'INFO' }).boundingBox();
+  expect(menuBox).not.toBeNull();
+  if (menuBox) expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport.width + 1);
 
   const overflow = await page.evaluate(() => ({
     horizontal: document.documentElement.scrollWidth - window.innerWidth,
