@@ -1,9 +1,9 @@
 import { AnimationController } from '../src/lib/animation/AnimationController';
 import { planCascadeMotion } from '../src/lib/animation/boardMotion';
-import { getWinPresentationProfile } from '../src/lib/animation/winPresentation';
+import { getWinPresentationProfile, WIN_PRESENTATION_THRESHOLDS } from '../src/lib/animation/winPresentation';
 import { createMockRgsTransport } from '../src/lib/mockRgs';
 import type { Board, PlaybackOptions, PlaybackSequence } from '../src/lib/outcome';
-import { StakeRgsClient, type StakeLaunchParams } from '../src/lib/rgs';
+import { parseRgsRound, resolvePaidLaunch, StakeRgsClient, type StakeLaunchParams } from '../src/lib/rgs';
 import { StakeGameSession } from '../src/lib/stakeSession';
 import { SpinPresentationMachine, type BoardPlaybackPort, type PresentationSnapshot } from '../src/lib/stateMachine';
 
@@ -41,6 +41,9 @@ function runWinPresentationSmoke(): void {
     assert(profile.tier === expectedTier, `${win}x should resolve to ${expectedTier}, got ${profile.tier}`);
     assert(profile.holdMs <= 480, `${expectedTier} presentation must stay short and non-suspenseful`);
   }
+  const max = WIN_PRESENTATION_THRESHOLDS.max;
+  assert(getWinPresentationProfile(max).tier === 'max', 'the mathematical cap must have a distinct max-win presentation');
+  assert(getWinPresentationProfile(max - 0.01).tier === 'jackpot', 'wins below the cap must keep the existing tier');
 }
 
 async function runAnimationControllerSmoke(): Promise<void> {
@@ -202,8 +205,48 @@ async function runResumeSmoke(): Promise<void> {
   assert(!client.isRoundActive(), 'resumed round must be inactive after settlement');
 }
 
+async function rejects(task: () => unknown, expected: string): Promise<void> {
+  try {
+    await task();
+  } catch (error) {
+    assert(error instanceof Error && error.message.includes(expected), `expected an error containing ${expected}`);
+    return;
+  }
+  throw new Error(`Expected a failure containing ${expected}`);
+}
+
+async function runLaunchAndPlayRecoverySmoke(): Promise<void> {
+  const bareUrl = 'https://game.example/?sandbox=1';
+  await rejects(() => resolvePaidLaunch(bareUrl, false), 'from your game operator');
+  await rejects(() => resolvePaidLaunch(`${bareUrl}&sessionID=partial`, true), 'rgs_url');
+  await rejects(() => resolvePaidLaunch(`${bareUrl}&rgs_url=rgs.example`, true), 'sessionID');
+  assert(resolvePaidLaunch(bareUrl, true) === null, 'sandbox launch must explicitly opt in');
+  assert(resolvePaidLaunch(`${bareUrl}&sessionID=valid&rgs_url=rgs.example`, true)?.sessionID === 'valid', 'Stake launch must take precedence over sandbox');
+  assert(parseRgsRound({ active: true, mode: 'BASE', betID: 7, event: null }).event === undefined, 'nullable Stake replay progress must be accepted');
+
+  const transport = createMockRgsTransport();
+  let playRequests = 0;
+  const client = new StakeRgsClient(launch, async (input, init) => {
+    const response = await transport(input, init);
+    if (String(input).endsWith('/wallet/play')) {
+      playRequests++;
+      throw new Error('Lost play response');
+    }
+    return response;
+  });
+  const session = new StakeGameSession(client);
+  await session.initialize();
+  await rejects(() => session.play(1_000_000), 'Lost play response');
+  await rejects(() => session.play(1_000_000), 'already active');
+  const resumed = await session.initialize();
+  assert(resumed.activeRound?.betID === 51001 && playRequests === 1, 'reauthentication must recover the committed round without a second play');
+  await session.settleIfActive();
+  assert(!client.isRoundActive(), 'a recovered round must settle normally');
+}
+
 runWinPresentationSmoke();
 await runAnimationControllerSmoke();
 await runFreshRoundSmoke();
 await runResumeSmoke();
+await runLaunchAndPlayRecoverySmoke();
 console.log('CHAOS REELS Stake + animation + multiplier + win presentation integration smoke: PASS');

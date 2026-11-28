@@ -14,13 +14,15 @@ import {
   cueForWin,
   cuesForCascadeImpact,
   cuesForCascadeStart,
-  cuesForChainUpdate
+  cuesForChainUpdate,
+  cuesForSymbolLand
 } from './audio/cuePlanner';
 import { playAudioCues, syncAudioMix } from './audio/runtime';
 import type { AudioCue } from './audio/types';
 import type { Board, PlaybackCascade, PlaybackOptions, PlaybackSequence, SymbolId } from './outcome';
 import {
   assertSpinPresentationOutcome,
+  type FeaturePresentation,
   type PresentationState,
   type SpinPresentationOutcome
 } from './presentation';
@@ -52,6 +54,7 @@ export type PresentationSnapshot = {
 
 export type PlayOptions = {
   motionScale?: number;
+  beforeResult?: () => Promise<void>;
 };
 
 const ALLOWED_TRANSITIONS: Record<PresentationState, readonly PresentationState[]> = {
@@ -189,13 +192,10 @@ export class SpinPresentationMachine {
 
   private async playBase(outcome: SpinPresentationOutcome, motionScale: number): Promise<void> {
     const { sequence } = outcome.base;
-    this.board.showBoard(sequence.initialBoard);
-
-    if (sequence.cascades.length === 0) return;
-
     await this.board.playSequence(sequence, {
       motionScale,
       hooks: {
+        onDropComplete: (board) => this.emitAudio(cuesForSymbolLand(board)),
         onCascadeStart: (cascade, index) => {
           this.transition('match');
           this.emitAudio(cuesForCascadeStart(cascade));
@@ -215,8 +215,9 @@ export class SpinPresentationMachine {
           this.transition('explosion');
           this.emitAudio(cuesForCascadeImpact(cascade));
         },
-        onRemovalComplete: () => {
+        onRemovalComplete: (cascade) => {
           this.transition('cascade');
+          if (cascade.removedCells.length) this.emitAudio([{ id: 'cascade_drop' }]);
         },
         onGravityComplete: (_cascade, index) => {
           const meta = outcome.base.cascades[index];
@@ -231,7 +232,8 @@ export class SpinPresentationMachine {
             });
             this.emitAudio(cuesForChainUpdate(meta.chain, previousChaosEnergy, meta.chaosEnergyAfter));
           }
-        }
+        },
+        onRefillComplete: (cascade) => this.emitAudio(cuesForSymbolLand(cascade.boardAfterRefill, cascade.boardAfterRemoval))
       }
     });
   }
@@ -249,19 +251,32 @@ export class SpinPresentationMachine {
     this.transition(state);
     this.patch({ featureLabel: feature.label, featureVfx });
     this.emitAudio([cueForFeature(featureVfx)]);
+    await this.playFeatureBoard(feature, motionScale);
+    this.patch({ win: feature.winAfter, chaosEnergy: feature.chaosEnergyAfter, featureVfx: null });
+  }
+
+  private async playFeatureBoard(feature: FeaturePresentation, motionScale: number): Promise<void> {
     await this.board.playSequence(feature.sequence, {
       motionScale,
       hooks: {
+        onDropComplete: (board) => this.emitAudio(cuesForSymbolLand(board)),
         onCascadeStart: (cascade, index) => {
           const previousWin = this.snapshot.win;
           const sequenceWin = feature.sequence.cascades.length === 1 ? feature.winAfter - previousWin : 0;
+          const cues = cuesForCascadeStart(cascade);
+          this.emitAudio(sequenceWin > 0 ? cues : cues.filter((cue) => cue.id !== 'match'));
           this.patch({
             hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, createHitPanelEntry(cascade, index, sequenceWin))
           });
-        }
+        },
+        onHighlightComplete: (cascade) => this.emitAudio(cuesForCascadeImpact(cascade)),
+        onRemovalComplete: (cascade) => {
+          if (cascade.removedCells.length) this.emitAudio([{ id: 'cascade_drop' }]);
+        },
+        onGravityComplete: () => this.emitAudio([{ id: 'refill' }]),
+        onRefillComplete: (cascade) => this.emitAudio(cuesForSymbolLand(cascade.boardAfterRefill, cascade.boardAfterRemoval))
       }
     });
-    this.patch({ win: feature.winAfter, chaosEnergy: feature.chaosEnergyAfter, featureVfx: null });
   }
 
   async play(outcome: SpinPresentationOutcome, options: PlayOptions = {}): Promise<void> {
@@ -271,6 +286,11 @@ export class SpinPresentationMachine {
 
     assertSpinPresentationOutcome(outcome);
     const motionScale = Math.max(0, options.motionScale ?? 1);
+    let resultHold: Promise<void> | undefined;
+    const waitForResult = () => {
+      resultHold ??= Promise.resolve().then(options.beforeResult);
+      return resultHold;
+    };
 
     try {
       this.patch({ ...EMPTY_SNAPSHOT, busy: true });
@@ -287,7 +307,7 @@ export class SpinPresentationMachine {
       if (hasFeature) {
         this.transition('chaos_ready');
         this.patch({ featureLabel: outcome.freeSpins ? 'FREE SPINS' : 'CHAOS READY', chain: 0, featureVfx: null });
-        this.emitAudio([{ id: 'chaos_ready' }]);
+        this.emitAudio([{ id: outcome.freeSpins ? 'bonus_trigger' : 'chaos_ready' }]);
         await delay(180 * motionScale);
       }
 
@@ -303,18 +323,7 @@ export class SpinPresentationMachine {
             featureVfx
           });
           this.emitAudio([cueForFeature(featureVfx)]);
-          await this.board.playSequence(round.sequence, {
-            motionScale,
-            hooks: {
-              onCascadeStart: (cascade, index) => {
-                const previousWin = this.snapshot.win;
-                const sequenceWin = round.sequence.cascades.length === 1 ? round.winAfter - previousWin : 0;
-                this.patch({
-                  hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, createHitPanelEntry(cascade, index, sequenceWin))
-                });
-              }
-            }
-          });
+          await this.playFeatureBoard(round, motionScale);
           this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter, featureVfx: null });
           await delay(80 * motionScale);
         }
@@ -330,6 +339,7 @@ export class SpinPresentationMachine {
 
       if (outcome.chaosRun) {
         this.transition('chaos_run');
+        this.emitAudio([{ id: 'bonus_trigger' }]);
         for (const round of outcome.chaosRun.rounds) {
           const featureVfx = withFeatureSpatialProfile(
             resolveChaosRunVfx(round.level, round.livesAfter),
@@ -340,23 +350,14 @@ export class SpinPresentationMachine {
             featureVfx
           });
           this.emitAudio([cueForFeature(featureVfx)]);
-          await this.board.playSequence(round.sequence, {
-            motionScale,
-            hooks: {
-              onCascadeStart: (cascade, index) => {
-                const previousWin = this.snapshot.win;
-                const sequenceWin = round.sequence.cascades.length === 1 ? round.winAfter - previousWin : 0;
-                this.patch({
-                  hitPanel: prependHitPanelEntry(this.snapshot.hitPanel, createHitPanelEntry(cascade, index, sequenceWin))
-                });
-              }
-            }
-          });
+          await this.playFeatureBoard(round, motionScale);
           this.patch({ win: round.winAfter, chaosEnergy: round.chaosEnergyAfter, featureVfx: null });
           await delay(80 * motionScale);
         }
       }
 
+      if (hasFeature) this.emitAudio([{ id: 'feature_end' }]);
+      await waitForResult();
       this.transition('settle');
       this.board.showBoard(outcome.finalBoard);
       const winPresentation = getWinPresentationProfile(outcome.totalWin);
@@ -372,9 +373,21 @@ export class SpinPresentationMachine {
       await delay(winPresentation.holdMs * motionScale);
       this.transition('idle');
       this.patch({ busy: false, featureLabel: null, featureVfx: null });
+      this.emitAudio([{ id: 'round_complete' }]);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.board.showBoard(outcome.finalBoard);
+      try {
+        await waitForResult();
+      } catch (holdError) {
+        this.forceState('idle');
+        this.patch({ busy: false, featureVfx: null });
+        throw holdError;
+      }
+      try {
+        this.board.showBoard(outcome.finalBoard);
+      } catch {
+        // A failed renderer cannot prevent the verified result from reaching the HUD.
+      }
       this.forceState('settle');
       this.patch({
         busy: true,

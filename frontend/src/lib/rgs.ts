@@ -7,6 +7,7 @@ export type StakeLaunchParams = {
   lang: string;
   device: StakeDevice;
   rgsUrl: string;
+  social?: boolean;
 };
 
 export type RgsBalance = {
@@ -106,17 +107,16 @@ export function parseStakeLaunchParams(url: string): StakeLaunchParams {
     sessionID: requiredParam(params, 'sessionID'),
     lang: params.get('lang')?.trim() || 'en',
     device,
-    rgsUrl: normalizeRgsUrl(requiredParam(params, 'rgs_url'))
+    rgsUrl: normalizeRgsUrl(requiredParam(params, 'rgs_url')),
+    social: params.get('social') === 'true'
   };
 }
 
-export function hasStakeLaunchParams(url: string): boolean {
-  try {
-    const params = new URL(url).searchParams;
-    return Boolean(params.get('sessionID') && params.get('rgs_url'));
-  } catch {
-    return false;
-  }
+export function resolvePaidLaunch(url: string, sandboxEnabled: boolean): StakeLaunchParams | null {
+  const params = new URL(url).searchParams;
+  if (params.has('sessionID') || params.has('rgs_url')) return parseStakeLaunchParams(url);
+  if (sandboxEnabled && params.get('sandbox') === '1') return null;
+  throw new Error('Open CHAOS REELS from your game operator to start a session.');
 }
 
 export function apiAmountToDisplay(amount: number): number {
@@ -162,6 +162,10 @@ function parseBalance(value: unknown): RgsBalance {
 
 function parseJurisdiction(value: unknown): RgsJurisdiction {
   const record = asRecord(value, 'config.jurisdiction');
+  const minimumRoundDuration = numberValue(record, 'minimumRoundDuration', 'config.jurisdiction');
+  if (!Number.isSafeInteger(minimumRoundDuration) || minimumRoundDuration < 0) {
+    throw new Error('config.jurisdiction.minimumRoundDuration must be a non-negative integer');
+  }
   return {
     socialCasino: booleanValue(record, 'socialCasino', 'config.jurisdiction'),
     disabledFullscreen: booleanValue(record, 'disabledFullscreen', 'config.jurisdiction'),
@@ -174,7 +178,7 @@ function parseJurisdiction(value: unknown): RgsJurisdiction {
     displayNetPosition: booleanValue(record, 'displayNetPosition', 'config.jurisdiction'),
     displayRTP: booleanValue(record, 'displayRTP', 'config.jurisdiction'),
     displaySessionTimer: booleanValue(record, 'displaySessionTimer', 'config.jurisdiction'),
-    minimumRoundDuration: numberValue(record, 'minimumRoundDuration', 'config.jurisdiction')
+    minimumRoundDuration
   };
 }
 
@@ -219,7 +223,7 @@ export function parseRgsRound(value: unknown): RgsRound {
   if (record.amount !== undefined) round.amount = numberValue(record, 'amount', 'round');
   if (record.payout !== undefined) round.payout = numberValue(record, 'payout', 'round');
   if (record.payoutMultiplier !== undefined) round.payoutMultiplier = numberValue(record, 'payoutMultiplier', 'round');
-  if (record.event !== undefined) round.event = stringValue(record, 'event', 'round');
+  if (record.event !== undefined && record.event !== null) round.event = stringValue(record, 'event', 'round');
   return round;
 }
 
@@ -227,7 +231,7 @@ function errorMessage(payload: unknown, status: number): { message: string; code
   if (typeof payload === 'string' && payload) return { message: payload };
   if (payload && typeof payload === 'object') {
     const record = payload as Record<string, unknown>;
-    const code = typeof record.code === 'string' ? record.code : typeof record.statusCode === 'string' ? record.statusCode : undefined;
+    const code = [record.code, record.statusCode, record.error].find((value): value is string => typeof value === 'string');
     const message = typeof record.message === 'string'
       ? record.message
       : typeof record.statusMessage === 'string'
@@ -245,26 +249,28 @@ export class StakeRgsClient {
 
   constructor(
     readonly launch: StakeLaunchParams,
-    private readonly transport: RgsTransport = fetch
+    private readonly transport: RgsTransport = (input, init) => fetch(input, init)
   ) {}
 
   private async post(path: string, body: Record<string, unknown>): Promise<unknown> {
-    const response = await this.transport(`${this.launch.rgsUrl}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    let payload: unknown;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      payload = await response.json();
-    } catch {
-      payload = null;
+      const response = await this.transport(`${this.launch.rgsUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const error = errorMessage(payload, response.status);
+        throw new RgsApiError(error.message, response.status, error.code);
+      }
+      return payload;
+    } finally {
+      clearTimeout(timeout);
     }
-    if (!response.ok) {
-      const error = errorMessage(payload, response.status);
-      throw new RgsApiError(error.message, response.status, error.code);
-    }
-    return payload;
   }
 
   async authenticate(): Promise<AuthenticateResponse> {
@@ -274,10 +280,11 @@ export class StakeRgsClient {
     }), 'authenticate response');
     const config = parseConfig(payload.config);
     const round = payload.round === null || payload.round === undefined ? null : parseRgsRound(payload.round);
+    const balance = parseBalance(payload.balance);
     this.authenticated = true;
     this.config = config;
     this.roundActive = Boolean(round?.active);
-    return { balance: parseBalance(payload.balance), config, round };
+    return { balance, config, round };
   }
 
   async balance(): Promise<BalanceResponse> {
@@ -292,28 +299,26 @@ export class StakeRgsClient {
     this.validateBet(amount);
     if (!mode.trim()) throw new Error('Stake play mode is required');
 
+    // A failed request can still have created a round. Reauthenticate before issuing another play.
     this.roundActive = true;
-    try {
-      const payload = asRecord(await this.post('/wallet/play', {
-        sessionID: this.launch.sessionID,
-        mode,
-        amount
-      }), 'play response');
-      const round = parseRgsRound(payload.round);
-      this.roundActive = round.active;
-      return { balance: parseBalance(payload.balance), round };
-    } catch (error) {
-      this.roundActive = false;
-      throw error;
-    }
+    const payload = asRecord(await this.post('/wallet/play', {
+      sessionID: this.launch.sessionID,
+      mode,
+      amount
+    }), 'play response');
+    const round = parseRgsRound(payload.round);
+    const balance = parseBalance(payload.balance);
+    this.roundActive = round.active;
+    return { balance, round };
   }
 
   async endRound(): Promise<EndRoundResponse> {
     this.ensureAuthenticated();
     if (!this.roundActive) throw new Error('No active Stake round to end');
     const payload = asRecord(await this.post('/wallet/end-round', { sessionID: this.launch.sessionID }), 'end-round response');
+    const balance = parseBalance(payload.balance);
     this.roundActive = false;
-    return { balance: parseBalance(payload.balance) };
+    return { balance };
   }
 
   async event(event: string): Promise<string> {

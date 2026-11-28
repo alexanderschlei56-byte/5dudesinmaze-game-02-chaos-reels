@@ -4,8 +4,11 @@ import {
   resolveChaosEventVfx,
   resolveChaosRunVfx
 } from '../src/lib/animation/featureVfx';
+import { MAX_EXPLOSION_PARTICLES, planExplosion } from '../src/lib/animation/explosionVfx';
+import { DEFAULT_ANIMATION_TIMINGS, REDUCED_MOTION_TIMINGS } from '../src/lib/animation/timings';
 import { FULL_CHAOS_PRESENTATION } from '../src/lib/mockPresentation';
-import type { Board, PlaybackOptions, PlaybackSequence } from '../src/lib/outcome';
+import { positionKey, type Board, type PlaybackCascade, type PlaybackOptions, type PlaybackSequence } from '../src/lib/outcome';
+import type { SpinPresentationOutcome } from '../src/lib/presentation';
 import { SpinPresentationMachine, type BoardPlaybackPort, type PresentationSnapshot } from '../src/lib/stateMachine';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -50,6 +53,88 @@ function validateProfiles(): void {
   assert(high.pulseScale > low.pulseScale, 'CHAOS RUN pulse must rise with the supplied level');
 }
 
+function validateExplosionPlans(): void {
+  const existingCascade = FULL_CHAOS_PRESENTATION.base.sequence.cascades[0];
+  assert(existingCascade, 'an authoritative fixture cascade is needed');
+  const readKeys = (cascade: PlaybackCascade) => planExplosion(cascade, false).map((origin) => positionKey(origin.position));
+  assert(readKeys(existingCascade).join(',') === existingCascade.removedCells.map(positionKey).join(','), 'every removed cell emits one explosion');
+  assert(readKeys({ ...existingCascade, removedCells: [] }).length === 0, 'no explosion without removed cells');
+
+  const boardBefore: Board = Array.from({ length: 7 }, (_, row) => [
+    'plasma', 'diamond', 'wild', 'chaos', 'bomb', 'multiplier', row === 0 ? 'scatter' : 'orb'
+  ]);
+  const boardAfterRemoval: Board = boardBefore.map((row) => row.map(() => null));
+  const removedCells = boardBefore.flatMap((row, rowIndex) => row.map((_, col) => ({ row: rowIndex, col })));
+  const fullBoard = { ...existingCascade, boardBefore, boardAfterRemoval, removedCells };
+  const normal = planExplosion(fullBoard, false);
+  const reduced = planExplosion(fullBoard, true);
+
+  assert(normal.length === 49 && reduced.length === 49, 'both variants must communicate every removal');
+  assert(normal.reduce((sum, origin) => sum + origin.fragments.length, 0) <= MAX_EXPLOSION_PARTICLES, 'full-board explosions must fit the particle budget');
+  assert(reduced.every((origin) => origin.fragments.length === 0), 'reduced motion must remove moving particles');
+  assert(new Set(normal.map((origin) => origin.profile.motion)).size === 4, 'regular, high, wild and special symbols have distinct effects');
+  assert(JSON.stringify(planExplosion(fullBoard, false)) === JSON.stringify(normal), 'explosion plan is deterministic');
+  assert(REDUCED_MOTION_TIMINGS.explosion < DEFAULT_ANIMATION_TIMINGS.explosion, 'reduced motion shortens explosions');
+}
+
+async function validateNoWinAndErrorRecovery(): Promise<void> {
+  const initialBoard = FULL_CHAOS_PRESENTATION.base.sequence.initialBoard;
+  const outcome: SpinPresentationOutcome = {
+    id: 'no-win',
+    base: { sequence: { id: 'no-win-base', initialBoard, cascades: [] }, cascades: [] },
+    totalWin: 0,
+    finalChaosEnergy: 0,
+    finalBoard: initialBoard
+  };
+
+  let settleVisible = false;
+  let drops = 0;
+  const board: BoardPlaybackPort = {
+    showBoard: () => undefined,
+    playSequence: async (sequence) => {
+      assert(sequence.cascades.length === 0, 'no-win round must have no cascades');
+      drops += 1;
+    }
+  };
+  const machine = new SpinPresentationMachine(board, (snapshot) => {
+    if (snapshot.state === 'settle') settleVisible = true;
+  });
+  await machine.play(outcome, {
+    motionScale: 0,
+    beforeResult: async () => {
+      assert(drops === 1, 'a no-win round must play one initial drop');
+      assert(!settleVisible, 'the result must wait for the configured presentation hold');
+    }
+  });
+  assert(machine.current.state === 'idle' && machine.current.win === 0, 'a no-win round must finish at its authoritative result');
+
+  const rendererError = new Error('Renderer failed');
+  let finalBoardAttempted = false;
+  let holdCalls = 0;
+  const brokenBoard: BoardPlaybackPort = {
+    playSequence: async () => { throw rendererError; },
+    showBoard: () => {
+      finalBoardAttempted = true;
+      throw rendererError;
+    }
+  };
+  const recoveringMachine = new SpinPresentationMachine(brokenBoard, () => undefined);
+  let caught: unknown;
+  try {
+    await recoveringMachine.play(outcome, {
+      motionScale: 0,
+      beforeResult: async () => {
+        assert(!finalBoardAttempted, 'recovery must also wait before exposing the final result');
+        holdCalls += 1;
+      }
+    });
+  } catch (error) {
+    caught = error;
+  }
+  assert(caught === rendererError && holdCalls === 1 && finalBoardAttempted, 'recovery must preserve the renderer error and hold only once');
+  assert(recoveringMachine.current.state === 'idle' && !recoveringMachine.current.busy && recoveringMachine.current.error === rendererError.message, 'a failed renderer must return control with the verified outcome');
+}
+
 function assertFocus(snapshot: PresentationSnapshot, label: string): void {
   const profile = snapshot.featureVfx;
   assert(profile, `${label} must contain a feature VFX profile`);
@@ -85,5 +170,7 @@ async function validateFullFlow(): Promise<void> {
 }
 
 validateProfiles();
+validateExplosionPlans();
+await validateNoWinAndErrorRecovery();
 await validateFullFlow();
 console.log('CHAOS REELS spatial feature VFX smoke: PASS');

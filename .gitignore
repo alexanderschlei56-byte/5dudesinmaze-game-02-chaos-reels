@@ -81,6 +81,12 @@ out
 # Nuxt.js build / generate output
 .nuxt
 dist
+frontend/dist-smoke/
+frontend/dist-feature-smoke/
+frontend/dist-audio-smoke/
+frontend/dist-replay-qa/
+frontend/playwright-report/
+frontend/test-results/
 .output
 
 # Gatsby files

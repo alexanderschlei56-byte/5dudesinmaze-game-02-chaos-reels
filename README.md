@@ -23,7 +23,7 @@ CHAOS REELS is a 7×7 cluster/cascade casino-game concept built around connected
 
 ## Math status
 
-Current development math: **v0.3 — frozen after independent 100M verification**.
+The historical **v0.3** baseline passed independent 100M verification before Scatter and Free Spins were enabled. The current branch requires a new release verification.
 
 Final 100M v2 reference:
 
@@ -37,11 +37,9 @@ Final 100M v2 reference:
 
 The math package owns board generation, clusters, cascades, Wild/Bomb/Multiplier rules, Chaos Meter, Chaos Events, CHAOS RUN, CHAOS CORE, payout calculation and the max-win cap. Frontend code must never recalculate or reinterpret the outcome.
 
-See `docs/math-validation-v0.3-100m.md` for the final development verification.
+See `docs/math-validation-v0.3-100m.md` for the historical sample and `docs/release-audit.md` for current evidence and publishing gates.
 
 ## Frontend status
-
-M4 — Frontend MVP is in progress.
 
 Frontend stack for the Stake Engine v1 client:
 
@@ -50,7 +48,7 @@ Frontend stack for the Stake Engine v1 client:
 - **TypeScript**
 - **Vite static build**
 
-5DU-48 establishes the responsive shell and HUD. Production board rendering, state-machine behavior and RGS communication remain separated into 5DU-49 through 5DU-51.
+The client renders supplied Books through the PixiJS board and supports Stake launches, active-round resume and public bet replay. `frontend/README.md` documents the launch modes and checks.
 
 ## Repository structure
 
@@ -67,4 +65,4 @@ The math engine determines the complete game result. The frontend only presents 
 
 ## Status
 
-**M3 Math & Balancing complete. M4 Frontend MVP in progress.**
+**Release verification pending.** See the release audit for the current math, staging and device acceptance gates.

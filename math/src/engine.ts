@@ -311,7 +311,7 @@ function resolveFreeSpins(
   recordBoards: boolean,
   maxCascades: number,
   specialsEnabled: boolean,
-): FreeSpinsResult {
+): { outcome: FreeSpinsResult; finalBoard: Board | undefined } {
   let totalWin = 0;
   let finalBoard: Board | undefined;
   const rounds: FreeSpinsRound[] = [];
@@ -343,11 +343,14 @@ function resolveFreeSpins(
   }
 
   return {
-    trigger,
-    scatterWin: trigger.pay,
-    totalWin,
-    rounds,
-    ...(recordBoards && finalBoard ? { finalBoard: cloneBoard(finalBoard) } : {}),
+    outcome: {
+      trigger,
+      scatterWin: trigger.pay,
+      totalWin,
+      rounds,
+      ...(recordBoards && finalBoard ? { finalBoard: cloneBoard(finalBoard) } : {}),
+    },
+    finalBoard,
   };
 }
 
@@ -437,13 +440,14 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
   const chaosThresholdReached = chaosEnabled && base.chaosThresholdReached;
   const scatterTrigger = specialsEnabled ? findScatterTrigger(base.finalBoard) : null;
   const scatterWin = scatterTrigger?.pay ?? 0;
-  const freeSpins = scatterTrigger
+  const resolvedFreeSpins = scatterTrigger
     ? resolveFreeSpins(scatterTrigger, rng, recordBoards, maxCascades, specialsEnabled)
     : undefined;
+  const freeSpins = resolvedFreeSpins?.outcome;
   let chaosEvent: ChaosEventResult | undefined;
   let chaosRun: ChaosRunResult | undefined;
   let chaosCore: ChaosCoreResult | undefined;
-  let featureBoard = cloneBoard(freeSpins?.finalBoard ?? base.finalBoard);
+  let featureBoard = cloneBoard(resolvedFreeSpins?.finalBoard ?? base.finalBoard);
 
   if (chaosThresholdReached) {
     chaosEvent = resolveChaosEvent(featureBoard, rng, recordBoards, maxCascades, specialsEnabled);

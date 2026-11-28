@@ -52,6 +52,7 @@ export class AnimationController {
 
     try {
       if (!(await run('drop', this.handlers.drop, baseContext))) return;
+      options.hooks?.onDropComplete?.(sequence.initialBoard);
 
       for (const [cascadeIndex, cascade] of sequence.cascades.entries()) {
         if (isCancelled()) return;
@@ -76,6 +77,7 @@ export class AnimationController {
         options.hooks?.onGravityComplete?.(cascade, cascadeIndex);
 
         if (!(await run('refill', this.handlers.refill, context))) return;
+        options.hooks?.onRefillComplete?.(cascade, cascadeIndex);
         if (!(await run('chain', this.handlers.chain, context))) return;
 
         if (timings.betweenCascades > 0) {

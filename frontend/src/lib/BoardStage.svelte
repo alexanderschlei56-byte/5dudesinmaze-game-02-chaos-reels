@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { Application, Assets, Container, Sprite, Texture } from 'pixi.js';
+  import { Application, Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
   import { onMount } from 'svelte';
   import { AnimationController } from './animation/AnimationController';
   import { planCascadeMotion } from './animation/boardMotion';
   import { getChainVfxProfile } from './animation/chainVfx';
   import { easeOutBack, easeOutCubic, lerp } from './animation/easing';
+  import { planExplosion, type ExplosionOrigin } from './animation/explosionVfx';
+  import { REDUCED_MOTION_TIMINGS } from './animation/timings';
   import type { AnimationStepContext } from './animation/types';
+  import { PUBLIC_ASSETS } from './publicAssets';
   import {
     assertBoard,
     cloneBoard,
@@ -35,9 +38,6 @@
   type SymbolVisualTuning = { scaleX?: number; scaleY?: number };
 
   const BOARD_SIZE = 7;
-  const UPLOADED_SYMBOL_SHEET = '/assets/symbols/uploaded-symbols-12.webp?v=584068bd';
-  const UPLOADED_SCATTER_SYMBOL = '/assets/symbols/scatter-symbol.png?v=20260817-235346';
-  const UPLOADED_BOARD_IMAGE = '/assets/board/chaos-board.png?v=20260817-7x7-transparent';
   const SYMBOL_TARGET_SCALE = 1.2;
   const SYMBOL_VISUAL_TUNING: Partial<Record<SymbolId, SymbolVisualTuning>> = {
     chaos: { scaleX: 1.38, scaleY: 0.92 }
@@ -60,8 +60,10 @@
   };
 
   let host: HTMLDivElement;
+  let ready: Promise<void> | null = null;
   let app: Application | null = null;
   let resizeObserver: ResizeObserver | null = null;
+  let motionPreference: MediaQueryList | null = null;
   let viewportWidth = 1;
   let viewportHeight = 1;
   let currentBoard: Board | null = null;
@@ -73,6 +75,7 @@
   let playing = false;
   let disposed = false;
   let symbolIdleFrame: number | null = null;
+  let cancelTween: (() => void) | null = null;
 
   function layout(): Layout {
     const boardSize = Math.max(1, Math.min(viewportWidth, viewportHeight));
@@ -123,7 +126,7 @@
   }
 
   function startSymbolIdle(): void {
-    if (!app || disposed || playing || symbolIdleFrame !== null || symbolNodes.size === 0) return;
+    if (!app || disposed || playing || motionPreference?.matches || symbolIdleFrame !== null || symbolNodes.size === 0) return;
     symbolIdleFrame = requestAnimationFrame((now) => {
       symbolIdleFrame = null;
       if (!app || disposed || playing) return;
@@ -170,8 +173,9 @@
   async function loadUploadedSymbolTextures(): Promise<void> {
     const image = new Image();
     image.decoding = 'async';
-    image.src = UPLOADED_SYMBOL_SHEET;
+    image.src = PUBLIC_ASSETS.symbolSheet;
     await image.decode();
+    if (disposed) return;
 
     destroySymbolTextures();
     for (const [symbol, frame] of Object.entries(SYMBOL_FRAMES) as Array<[SheetSymbolId, { col: number; row: number }]>) {
@@ -189,14 +193,10 @@
     }
   }
 
-  async function loadUploadedBoardTexture(): Promise<void> {
-    uploadedBoardTexture = await loadTransparentBoardTexture();
-  }
-
   async function loadTransparentBoardTexture(): Promise<Texture> {
     const image = new Image();
     image.decoding = 'async';
-    image.src = UPLOADED_BOARD_IMAGE;
+    image.src = PUBLIC_ASSETS.board;
     await image.decode();
 
     const canvas = document.createElement('canvas');
@@ -288,25 +288,46 @@
       app?.render();
       return Promise.resolve();
     }
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const started = performance.now();
+      let animationFrame: number;
+      const finish = () => {
+        if (cancelTween === cancel) cancelTween = null;
+        resolve();
+      };
+      const cancel = () => {
+        cancelAnimationFrame(animationFrame);
+        finish();
+      };
       const frame = (now: number) => {
         if (disposed || generation !== playbackGeneration) {
-          resolve();
+          finish();
           return;
         }
-        const progress = Math.min(1, (now - started) / duration);
-        update(progress);
-        app?.render();
-        if (progress >= 1) resolve();
-        else requestAnimationFrame(frame);
+
+        try {
+          const progress = Math.max(0, Math.min(1, (now - started) / duration));
+          update(progress);
+          app?.render();
+          if (progress >= 1) finish();
+          else animationFrame = requestAnimationFrame(frame);
+        } catch (error) {
+          if (cancelTween === cancel) cancelTween = null;
+          reject(error);
+        }
       };
-      requestAnimationFrame(frame);
+      cancelTween = cancel;
+      animationFrame = requestAnimationFrame(frame);
     });
   }
 
-  async function animateInitialDrop(board: Board, generation: number, duration: number) {
+  async function animateInitialDrop(board: Board, generation: number, duration: number, reducedMotion: boolean) {
     renderBoard(board);
+    if (reducedMotion) {
+      await fadeSymbols([...symbolNodes.values()], duration, generation);
+      return;
+    }
+
     const metrics = layout();
     const moves: Array<MoveSpec & { row: number }> = [];
     for (let row = 0; row < BOARD_SIZE; row += 1) {
@@ -326,37 +347,116 @@
         const delay = move.row * 0.035;
         const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay)));
         move.node.y = lerp(move.fromY, move.toY, easeOutBack(local));
+        settleDrop(move.node, local);
       }
     });
     if (generation === playbackGeneration) renderBoard(board);
   }
 
-  async function animateMatch(cascade: PlaybackCascade, generation: number, duration: number) {
+  function settleDrop(node: Container, progress: number): void {
+    const landing = Math.max(0, (progress - 0.75) / 0.25);
+    const squash = Math.sin(landing * Math.PI) * 0.13;
+    node.scale.set(1 + squash * 0.5, 1 - squash);
+  }
+
+  async function fadeSymbols(nodes: readonly Container[], duration: number, generation: number) {
+    for (const node of nodes) node.alpha = 0.65;
+    app?.render();
+    await tween(duration, generation, (progress) => {
+      for (const node of nodes) node.alpha = lerp(0.65, 1, easeOutCubic(progress));
+    });
+  }
+
+  async function animateMatch(cascade: PlaybackCascade, generation: number, duration: number, reducedMotion: boolean) {
     renderBoard(cascade.boardBefore);
     const nodes = cascade.removedCells
       .map((position) => symbolNodes.get(positionKey(position)))
       .filter((node): node is Container => Boolean(node));
-    await tween(duration, generation, (progress) => {
-      const pulse = 1 + Math.sin(progress * Math.PI) * 0.16;
-      for (const node of nodes) {
-        node.scale.set(pulse);
-        node.alpha = 1;
-      }
-    });
+    const rings = new Graphics();
+    const size = layout().cell * 0.90;
+    app?.stage.addChild(rings);
+
+    try {
+      await tween(duration, generation, (progress) => {
+        const pulse = Math.sin(progress * Math.PI);
+        const charge = Math.max(0, (progress - 0.72) / 0.28);
+        rings.clear();
+        for (const node of nodes) {
+          if (!reducedMotion) {
+            node.scale.set(1 + pulse * 0.16 - charge * 0.21, 1 + pulse * 0.16 - charge * 0.29);
+            if (charge > 0) {
+              rings.moveTo(node.x - size * 0.22, node.y - size * 0.24)
+                .lineTo(node.x + size * 0.02, node.y - size * 0.08)
+                .lineTo(node.x - size * 0.07, node.y + size * 0.03)
+                .lineTo(node.x + size * 0.20, node.y + size * 0.23)
+                .stroke({ color: 0xfff7c9, alpha: charge, width: Math.max(1, size * 0.04) });
+            }
+          }
+          rings.roundRect(node.x - size / 2, node.y - size / 2, size, size, size * 0.2)
+            .stroke({ color: 0xd9ff9a, alpha: reducedMotion ? 0.74 : 0.52 + pulse * 0.40, width: Math.max(1, size * 0.045) });
+        }
+      });
+    } finally {
+      if (!rings.destroyed) rings.destroy();
+    }
   }
 
-  async function animateExplosion(cascade: PlaybackCascade, generation: number, duration: number) {
-    const nodes = cascade.removedCells
-      .map((position) => symbolNodes.get(positionKey(position)))
-      .filter((node): node is Container => Boolean(node));
-    await tween(duration, generation, (progress) => {
-      const eased = easeOutCubic(progress);
-      const flash = 1 + Math.sin(progress * Math.PI) * 0.22;
-      for (const node of nodes) {
-        node.alpha = 1 - eased;
-        node.scale.set(Math.max(0.05, flash - eased * 0.78));
+  function drawExplosion(graphics: Graphics, origin: ExplosionOrigin, node: Container, cell: number, progress: number, reducedMotion: boolean): void {
+    const { profile, fragments } = origin;
+    const { x, y } = node;
+    const stroke = Math.max(1, cell * 0.035);
+    if (reducedMotion) {
+      node.alpha = 1 - progress;
+      graphics.circle(x, y, cell * 0.42).stroke({ color: profile.light, alpha: 0.75 * (1 - progress), width: stroke });
+      return;
+    }
+
+    const travel = easeOutCubic(progress);
+    const life = 1 - progress;
+    const inward = profile.motion === 'implode';
+    const radius = (inward ? 0.58 - travel * 0.5 : 0.2 + travel * profile.reach) * cell;
+    node.alpha = life * life;
+    node.scale.set(0.79 * (1 - travel * 0.83), 0.71 * (1 - travel * 0.83));
+    graphics.circle(x, y, radius).stroke({ color: profile.color, alpha: life * 0.88, width: stroke * (1 + life) });
+
+    for (const [index, fragment] of fragments.entries()) {
+      const reach = cell * (0.20 + (inward ? 1 - travel : travel) * profile.reach * (0.64 + (index % 3) * 0.18));
+      const px = x + fragment.dx * reach;
+      const py = y + fragment.dy * reach + cell * progress * progress * 0.12;
+      const size = cell * (0.028 + (index % 3) * 0.017) * (0.45 + life * 0.55);
+      const color = index % 2 === 0 ? profile.color : profile.light;
+      if (profile.motion === 'pop' || inward) {
+        graphics.circle(px, py, size).fill({ color, alpha: life });
+      } else if (profile.motion === 'discharge') {
+        graphics.moveTo(px - fragment.dx * size, py - fragment.dy * size)
+          .lineTo(px + fragment.dy * size, py - fragment.dx * size)
+          .lineTo(px + fragment.dx * size * 2, py + fragment.dy * size * 2)
+          .stroke({ color, alpha: life, width: stroke });
+      } else {
+        graphics.poly([px + fragment.dx * size * 1.9, py + fragment.dy * size * 1.9,
+          px + fragment.dy * size, py - fragment.dx * size,
+          px - fragment.dy * size, py + fragment.dx * size]).fill({ color, alpha: life });
       }
-    });
+    }
+  }
+
+  async function animateExplosion(cascade: PlaybackCascade, generation: number, duration: number, reducedMotion: boolean) {
+    const effects = new Graphics();
+    const origins = planExplosion(cascade, reducedMotion);
+    const cell = layout().cell;
+    app?.stage.addChild(effects);
+
+    try {
+      await tween(duration, generation, (progress) => {
+        effects.clear();
+        for (const origin of origins) {
+          const node = symbolNodes.get(positionKey(origin.position));
+          if (node) drawExplosion(effects, origin, node, cell, progress, reducedMotion);
+        }
+      });
+    } finally {
+      if (!effects.destroyed) effects.destroy();
+    }
   }
 
   async function commitClear(cascade: PlaybackCascade, generation: number, duration: number) {
@@ -379,9 +479,14 @@
     return { node, fromX: node.x, fromY: node.y, toX: target.x, toY: target.y };
   }
 
-  async function animateGravityPhase(cascade: PlaybackCascade, generation: number, duration: number) {
+  async function animateGravityPhase(cascade: PlaybackCascade, generation: number, duration: number, reducedMotion: boolean) {
     renderBoard(cascade.boardAfterRemoval);
     const plan = planCascadeMotion(cascade.boardAfterRemoval, cascade.boardAfterRefill, cascade.gravity);
+    if (reducedMotion) {
+      await pause(duration, generation);
+      if (generation === playbackGeneration) renderBoard(plan.boardAfterGravity);
+      return;
+    }
     const moves = plan.survivorMoves.map((move) => moveSpecForPosition(move.from, move.to, cascade.boardAfterRemoval));
     await tween(duration, generation, (progress) => {
       const eased = easeOutCubic(progress);
@@ -393,8 +498,18 @@
     if (generation === playbackGeneration) renderBoard(plan.boardAfterGravity);
   }
 
-  async function animateRefillPhase(cascade: PlaybackCascade, generation: number, duration: number) {
+  async function animateRefillPhase(cascade: PlaybackCascade, generation: number, duration: number, reducedMotion: boolean) {
     const plan = planCascadeMotion(cascade.boardAfterRemoval, cascade.boardAfterRefill, cascade.gravity);
+    if (reducedMotion) {
+      renderBoard(cascade.boardAfterRefill);
+      const nodes = plan.spawnPositions.flatMap((position) => {
+        const node = symbolNodes.get(positionKey(position));
+        return node ? [node] : [];
+      });
+      await fadeSymbols(nodes, duration, generation);
+      return;
+    }
+
     renderBoard(plan.boardAfterGravity);
     const metrics = layout();
     const moves: Array<MoveSpec & { order: number }> = [];
@@ -422,6 +537,7 @@
         const delay = Math.min(0.28, move.order * 0.012);
         const local = Math.max(0, Math.min(1, (progress - delay) / Math.max(0.01, 1 - delay)));
         move.node.y = lerp(move.fromY, move.toY, easeOutBack(local));
+        settleDrop(move.node, local);
       }
     });
     if (generation === playbackGeneration) renderBoard(cascade.boardAfterRefill);
@@ -460,14 +576,22 @@
 
   export function showBoard(board: Board): void {
     playbackGeneration += 1;
+    cancelTween?.();
     playing = false;
     currentBoard = cloneBoard(board);
     renderBoard(board);
   }
 
+  export function waitUntilReady(): Promise<void> {
+    return ready ?? Promise.reject(new Error('Board renderer has not mounted'));
+  }
+
   export async function playSequence(sequence: PlaybackSequence, options: PlaybackOptions = {}): Promise<void> {
-    if (!app) throw new Error('Board renderer is not ready');
+    await waitUntilReady();
+    if (!app || disposed) throw new Error('Board renderer is not ready');
     const generation = ++playbackGeneration;
+    cancelTween?.();
+    const reducedMotion = motionPreference?.matches === true;
     playing = true;
     stopSymbolIdle();
     resetSymbolIdlePose();
@@ -475,17 +599,20 @@
       drop: async (context) => animateInitialDrop(
         context.sequence.initialBoard,
         generation,
-        context.timings.initialDrop * context.motionScale
+        context.timings.initialDrop * context.motionScale,
+        reducedMotion
       ),
       match: async (context) => animateMatch(
         cascadeFrom(context),
         generation,
-        context.timings.matchGlow * context.motionScale
+        context.timings.matchGlow * context.motionScale,
+        reducedMotion
       ),
       explode: async (context) => animateExplosion(
         cascadeFrom(context),
         generation,
-        context.timings.explosion * context.motionScale
+        context.timings.explosion * context.motionScale,
+        reducedMotion
       ),
       clear: async (context) => commitClear(
         cascadeFrom(context),
@@ -495,24 +622,27 @@
       gravity: async (context) => animateGravityPhase(
         cascadeFrom(context),
         generation,
-        context.timings.gravity * context.motionScale
+        context.timings.gravity * context.motionScale,
+        reducedMotion
       ),
       refill: async (context) => animateRefillPhase(
         cascadeFrom(context),
         generation,
-        context.timings.refill * context.motionScale
+        context.timings.refill * context.motionScale,
+        reducedMotion
       ),
-      chain: async (context) => animateChainPhase(
-        generation,
-        context.timings.chainUpdate * context.motionScale,
-        context.chain ?? 1
-      ),
+      chain: async (context) => {
+        const duration = context.timings.chainUpdate * context.motionScale;
+        if (reducedMotion) await pause(duration, generation);
+        else await animateChainPhase(generation, duration, context.chain ?? 1);
+      },
       pause: async (durationMs) => pause(durationMs, generation)
     });
 
     try {
       await controller.play(sequence, {
         motionScale: Math.max(0, options.motionScale ?? 1),
+        timings: reducedMotion ? REDUCED_MOTION_TIMINGS : undefined,
         hooks: options.hooks,
         isCancelled: () => disposed || generation !== playbackGeneration
       });
@@ -527,6 +657,18 @@
   onMount(() => {
     let cancelled = false;
     disposed = false;
+    motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onMotionPreferenceChange = () => {
+      if (playing) return;
+      if (motionPreference?.matches) {
+        stopSymbolIdle();
+        resetSymbolIdlePose();
+        app?.render();
+      } else {
+        startSymbolIdle();
+      }
+    };
+    motionPreference.addEventListener('change', onMotionPreferenceChange);
     const boot = async () => {
       assertBoard(initialBoard, 'initialBoard');
       const instance = new Application();
@@ -550,9 +692,16 @@
       instance.canvas.setAttribute('role', 'img');
 
       await loadUploadedSymbolTextures();
-      uploadedScatterTexture = (await Assets.load(UPLOADED_SCATTER_SYMBOL)) as Texture;
-      await loadUploadedBoardTexture();
       if (cancelled) return;
+      const scatterTexture = (await Assets.load(PUBLIC_ASSETS.scatter)) as Texture;
+      if (cancelled) return;
+      uploadedScatterTexture = scatterTexture;
+      const boardTexture = await loadTransparentBoardTexture();
+      if (cancelled) {
+        boardTexture.destroy(true);
+        return;
+      }
+      uploadedBoardTexture = boardTexture;
 
       const resize = () => {
         if (!app) return;
@@ -568,18 +717,24 @@
       resize();
     };
 
-    void boot();
+    ready = boot();
+    void ready.catch(() => undefined);
 
     return () => {
       cancelled = true;
       disposed = true;
       playbackGeneration += 1;
+      cancelTween?.();
+      ready = null;
+      motionPreference?.removeEventListener('change', onMotionPreferenceChange);
+      motionPreference = null;
       stopSymbolIdle();
       resizeObserver?.disconnect();
       resizeObserver = null;
       clearStage();
       destroySymbolTextures();
       uploadedScatterTexture = null;
+      uploadedBoardTexture?.destroy(true);
       uploadedBoardTexture = null;
       app?.destroy({ removeView: true }, { children: true });
       app = null;
