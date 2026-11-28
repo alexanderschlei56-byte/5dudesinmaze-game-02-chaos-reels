@@ -8,6 +8,9 @@ import {
   resolveSpin,
   resolveSpinWithTrace,
   SeededRng,
+  settleStakePayout,
+  simulate,
+  STAKE_PAYOUT_MULTIPLIER_SCALE,
 } from "../math/dist/index.js";
 
 assert.equal(applyMaxWinCap(0), 0);
@@ -15,6 +18,35 @@ assert.equal(applyMaxWinCap(MAX_WIN_MULTIPLIER - 0.01), MAX_WIN_MULTIPLIER - 0.0
 assert.equal(applyMaxWinCap(MAX_WIN_MULTIPLIER), MAX_WIN_MULTIPLIER);
 assert.equal(applyMaxWinCap(MAX_WIN_MULTIPLIER + 1), MAX_WIN_MULTIPLIER);
 assert.equal(applyMaxWinCap(MAX_WIN_MULTIPLIER * 100), MAX_WIN_MULTIPLIER);
+
+const stakeSettlementCases = [
+  [0, 0], [0.04, 0], [0.04999975, 0], [0.05, 10], [0.05000025, 10],
+  [1.24999975, 120], [1.25, 130], [1.25000025, 130], [1.286, 130],
+  [96.44999999999999, 9650], [9999.94999975, 999990], [9999.95, 1000000],
+  [MAX_WIN_MULTIPLIER, 1000000], [MAX_WIN_MULTIPLIER + 1, 1000000],
+];
+for (const [rawWin, payout] of stakeSettlementCases) assert.equal(settleStakePayout(rawWin), payout, `Settlement of ${rawWin}×`);
+assert.throws(() => settleStakePayout(-1), /non-negative/);
+assert.throws(() => settleStakePayout(Infinity), /finite/);
+
+const settlementSeedPrefix = "chaos-reels-settlement-report";
+const settlementSpins = 128;
+const reported = simulate(settlementSpins, settlementSeedPrefix);
+const outcomes = Array.from({ length: settlementSpins }, (_, id) =>
+  resolveSpin(`${settlementSeedPrefix}:${id}`, { recordBoards: false }));
+const paid = outcomes.map(({ totalWin }) => settleStakePayout(totalWin));
+const totalPayoutUnits = paid.reduce((total, payout) => total + payout, 0);
+const nonZeroHits = paid.filter((payout) => payout > 0).length;
+const maxWinUnits = settleStakePayout(MAX_WIN_MULTIPLIER);
+assert.equal(reported.totalWin, outcomes.reduce((total, { totalWin }) => total + totalWin, 0));
+assert.deepEqual(reported.stakeSettlement, {
+  payoutMultiplierScale: STAKE_PAYOUT_MULTIPLIER_SCALE,
+  totalPayoutUnits,
+  rtp: totalPayoutUnits / (STAKE_PAYOUT_MULTIPLIER_SCALE * settlementSpins),
+  nonZeroHits,
+  nonZeroHitRate: nonZeroHits / settlementSpins,
+  maxWinCapHits: paid.filter((payout) => payout === maxWinUnits).length,
+});
 
 const scatterBoard = Array.from({ length: BOARD_SIZE }, () =>
   Array.from({ length: BOARD_SIZE }, () => "plasma"),

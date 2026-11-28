@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
-import { resolveSpinWithTrace } from '../../math/dist/index.js';
+import { resolveSpinWithTrace, settleStakePayout, STAKE_PAYOUT_MULTIPLIER_SCALE } from '../../math/dist/index.js';
 import { encodeStakeBook } from '../../publishing/encode-book.mjs';
 import { parseStakeRoundToPresentation } from '../src/lib/stakeEvents';
-
-// This policy is a fixture for validating the transport, independent of release settlement.
-const fixtureSettlement = (raw: number) => Math.round(raw * 10) * 10;
 
 const cases = [
   [0, []],
@@ -17,8 +14,8 @@ const cases = [
 
 function roundTrip(seed: string, id: number) {
   const spin = resolveSpinWithTrace(seed);
-  const book = encodeStakeBook(id, spin, fixtureSettlement);
-  assert.deepEqual(encodeStakeBook(id, resolveSpinWithTrace(seed), fixtureSettlement), book);
+  const book = encodeStakeBook(id, spin);
+  assert.deepEqual(encodeStakeBook(id, resolveSpinWithTrace(seed)), book);
   const presentation = parseStakeRoundToPresentation({
     roundId: `test-${id}`,
     simulationId: id,
@@ -26,7 +23,7 @@ function roundTrip(seed: string, id: number) {
     payoutMultiplier: book.payoutMultiplier,
     events: book.events
   });
-  assert.equal(presentation.totalWin, fixtureSettlement(spin.result.totalWin) / 100);
+  assert.equal(presentation.totalWin, settleStakePayout(spin.result.totalWin) / STAKE_PAYOUT_MULTIPLIER_SCALE);
   assert.deepEqual(presentation.finalBoard, spin.result.finalBoard);
   assert.equal(presentation.replay?.eventContractVersion, '2');
   return { spin, book, presentation };
@@ -46,9 +43,13 @@ const scatterAward = scatter.spin.result.scatterTrigger;
 assert.ok(scatterAward);
 assert.equal(scatter.presentation.featureSteps?.filter((step) => step.kind === 'free_spins_round').length, scatterAward.freeSpins);
 
-const fractional = resolveSpinWithTrace('stake-publisher-audit-0');
-assert.equal(fractional.result.totalWin, 1.286);
-assert.throws(() => encodeStakeBook(0, fractional, (raw: number) => Math.round(raw * 100)), /0\.10× steps/);
+const fractional = roundTrip('stake-publisher-audit-0', 0);
+assert.equal(fractional.spin.result.totalWin, 1.286);
+assert.equal(fractional.book.payoutMultiplier, 130);
+
+const halfway = roundTrip('chaos-reels-release-calibration-independent-v1:34989', 34989);
+assert.ok(halfway.spin.result.totalWin < 96.45, 'This seed exposes a binary-float tie below 96.45');
+assert.equal(halfway.book.payoutMultiplier, 9650);
 
 const gravity = roundTrip('stake-publisher-audit-1573', 1573);
 const flip = gravity.presentation.featureSteps?.find((step) => step.kind === 'chaos_event' && step.eventId === 'gravity_flip');

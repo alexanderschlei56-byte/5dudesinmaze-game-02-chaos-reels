@@ -1,4 +1,5 @@
 import { MAX_WIN_MULTIPLIER, MIN_CLUSTER_SIZE } from '../../../math/src/config.js';
+import { STAKE_PAYOUT_INCREMENT, STAKE_PAYOUT_MULTIPLIER_SCALE } from '../../../math/src/stakeSettlement.js';
 import { NORMAL_SYMBOLS } from '../../../math/src/types.js';
 import { planCascadeMotion } from './animation/boardMotion';
 import { CHAOS_EVENT_VFX_IDS, type ChaosEventVfxId } from './animation/featureVfx';
@@ -28,7 +29,7 @@ import {
 
 export const CHAOS_REELS_EVENT_CONTRACT_VERSION = '1';
 export const CHAOS_REELS_ORDERED_EVENT_CONTRACT_VERSION = '2';
-export const STAKE_PAYOUT_MULTIPLIER_SCALE = 100;
+export { STAKE_PAYOUT_MULTIPLIER_SCALE };
 const MAX_BOOK_PAYOUT_MULTIPLIER = MAX_WIN_MULTIPLIER * STAKE_PAYOUT_MULTIPLIER_SCALE;
 
 export type StakeRoundEnvelope = {
@@ -141,10 +142,16 @@ function numberField(record: Record<string, unknown>, key: string, label: string
   return value;
 }
 
-function winField(record: Record<string, unknown>, key: string, label: string): number {
+function winField(record: Record<string, unknown>, key: string, label: string, ordered = false): number {
   const value = numberField(record, key, label);
   if (value < 0) throw new Error(`${label}.${key} must be non-negative`);
   if (value > MAX_WIN_MULTIPLIER) throw new Error(`${label}.${key} exceeds the maximum win`);
+  if (ordered) {
+    const paidUnits = Math.round(value * STAKE_PAYOUT_MULTIPLIER_SCALE);
+    if (paidUnits % STAKE_PAYOUT_INCREMENT !== 0 || value !== paidUnits / STAKE_PAYOUT_MULTIPLIER_SCALE) {
+      throw new Error(`${label}.${key} must use Stake 0.10× payout increments`);
+    }
+  }
   return value;
 }
 
@@ -220,7 +227,7 @@ function winningClusters(record: Record<string, unknown>, label: string): Playba
     const win = asRecord(value, winLabel);
     const symbol = NORMAL_SYMBOLS.find((candidate) => candidate === win.symbol);
     if (!symbol) throw new Error(`${winLabel}.symbol must be a normal symbol`);
-    return { symbol, cells: positionsField(win, 'cells', winLabel), amount: winField(win, 'amount', winLabel) };
+    return { symbol, cells: positionsField(win, 'cells', winLabel), amount: winField(win, 'amount', winLabel, true) };
   });
 }
 
@@ -249,7 +256,7 @@ function parseEvent(value: unknown, expectedIndex: number, ordered = false): Cha
     }
     const gravity = stringField(record, 'gravity', label) as GravityDirection;
     if (gravity !== 'down' && gravity !== 'up') throw new Error(`${label}.gravity must be down or up`);
-    const winAfter = winField(record, 'winAfter', label);
+    const winAfter = winField(record, 'winAfter', label, ordered);
     const chain = integerField(record, 'chain', label);
     const chaosEnergyAfter = numberField(record, 'chaosEnergyAfter', label);
     const multipliers = optionalMultipliers(record, label);
@@ -323,13 +330,13 @@ function parseEvent(value: unknown, expectedIndex: number, ordered = false): Cha
     const positions = positionsField(record, 'positions', label);
     const freeSpins = integerField(record, 'freeSpins', label);
     if (positions.length < 3 || positions.length > 7 || freeSpins < 1) throw new Error(`${label} contains an invalid Scatter award`);
-    return { index, type, positions, freeSpins, winAfter: winField(record, 'winAfter', label) };
+    return { index, type, positions, freeSpins, winAfter: winField(record, 'winAfter', label, true) };
   }
 
   if (type === 'feature_end') {
     const phase = stringField(record, 'phase', label) as FeaturePhase;
     if (!['chaos_event', 'chaos_core', 'chaos_run_round', 'free_spins_round'].includes(phase)) throw new Error(`${label}.phase is unsupported`);
-    const winAfter = winField(record, 'winAfter', label);
+    const winAfter = winField(record, 'winAfter', label, ordered);
     const chaosEnergyAfter = numberField(record, 'chaosEnergyAfter', label);
     if (chaosEnergyAfter < 0 || chaosEnergyAfter > 100) throw new Error(`${label} has invalid cumulative values`);
     return {
@@ -344,7 +351,7 @@ function parseEvent(value: unknown, expectedIndex: number, ordered = false): Cha
   }
 
   if (type === 'final') {
-    const totalWin = winField(record, 'totalWin', label);
+    const totalWin = winField(record, 'totalWin', label, ordered);
     const finalChaosEnergy = numberField(record, 'finalChaosEnergy', label);
     if (finalChaosEnergy < 0 || finalChaosEnergy > 100) throw new Error(`${label} has invalid final values`);
     const capped = booleanField(record, 'capped', label);

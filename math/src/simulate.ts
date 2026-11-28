@@ -1,4 +1,6 @@
+import { MAX_WIN_MULTIPLIER } from "./config.js";
 import { resolveSpin } from "./engine.js";
+import { settleStakePayout, STAKE_PAYOUT_MULTIPLIER_SCALE } from "./stakeSettlement.js";
 import type {
   EngineOptions,
   FeatureDeltaSummary,
@@ -7,6 +9,7 @@ import type {
 } from "./types.js";
 
 const WIN_BANDS = [1, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000] as const;
+const MAX_STAKE_PAYOUT_UNITS = MAX_WIN_MULTIPLIER * STAKE_PAYOUT_MULTIPLIER_SCALE;
 
 export function simulate(
   spins: number,
@@ -39,6 +42,9 @@ export function simulate(
   let totalMultiplierActivations = 0;
   let maxWinCapHits = 0;
   let maxObservedWin = 0;
+  let totalPayoutUnits = 0;
+  let nonZeroHits = 0;
+  let settledCapHits = 0;
   const cascadeHistogram: Record<string, number> = {};
   const chaosEventHistogram: Record<string, number> = {};
   const chaosCoreHistogram: Record<string, number> = {};
@@ -63,6 +69,10 @@ export function simulate(
 
     if (result.totalWin > 0) winningSpins += 1;
     if (result.capped) maxWinCapHits += 1;
+    const stakePayoutUnits = settleStakePayout(result.totalWin);
+    totalPayoutUnits += stakePayoutUnits;
+    if (stakePayoutUnits > 0) nonZeroHits += 1;
+    if (stakePayoutUnits === MAX_STAKE_PAYOUT_UNITS) settledCapHits += 1;
     if (result.chaosThresholdReached) chaosThresholdSpins += 1;
     if (result.chaosRun || result.chaosCore?.chaosRun) chaosRunSpins += 1;
     if (result.chaosCore) chaosCoreSpins += 1;
@@ -107,6 +117,10 @@ export function simulate(
       if (result.totalWin >= band) bandCounts.set(band, (bandCounts.get(band) ?? 0) + 1);
     }
     if (result.totalWin > maxObservedWin) maxObservedWin = result.totalWin;
+  }
+
+  if (!Number.isSafeInteger(totalPayoutUnits)) {
+    throw new Error("Total Stake payout units exceed the safe integer range");
   }
 
   const winBandRates: WinBandRates = {
@@ -155,6 +169,14 @@ export function simulate(
     maxWinCapHits,
     maxWinCapHitRate: maxWinCapHits / spins,
     maxObservedWin,
+    stakeSettlement: {
+      payoutMultiplierScale: STAKE_PAYOUT_MULTIPLIER_SCALE,
+      totalPayoutUnits,
+      rtp: totalPayoutUnits / (STAKE_PAYOUT_MULTIPLIER_SCALE * spins),
+      nonZeroHits,
+      nonZeroHitRate: nonZeroHits / spins,
+      maxWinCapHits: settledCapHits,
+    },
   };
 }
 

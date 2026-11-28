@@ -247,6 +247,15 @@ export interface WinBandRates {
   atLeast10000x: number;
 }
 
+export interface SettlementSummary {
+  payoutMultiplierScale: number;
+  totalPayoutUnits: number;
+  rtp: number;
+  nonZeroHits: number;
+  nonZeroHitRate: number;
+  maxWinCapHits: number;
+}
+
 export interface SimulationSummary {
   spins: number;
   totalBet: number;
@@ -280,6 +289,7 @@ export interface SimulationSummary {
   maxWinCapHits: number;
   maxWinCapHitRate: number;
   maxObservedWin: number;
+  stakeSettlement: SettlementSummary;
 }
 
 export interface FeatureDeltaSummary {

@@ -8,16 +8,21 @@ An ordered cascade carries the server's gravity, three board snapshots, exact re
 
 `final` carries the authoritative settled payout and final board. The encoder and decoder verify that all cumulative transitions reconcile with `payoutMultiplier`, which the Stake Book expresses in integer hundredths of a bet. The package writer checks the Stake 0.10× increment and exact agreement between each Book entry and its lookup-table row.
 
+## Approved payout settlement
+
+The exporter applies the 10,000× cap to the cumulative raw Math payout, then rounds to the nearest 0.10× of the base bet. Exact halfway values round up. A raw payout of 1.286× or 1.250× settles at 1.30×, and 0.04× settles at 0.00×. The Book stores those settled values as `130`, `130` and `0` respectively.
+
+Each cluster's settled contribution is the difference between consecutive settled cumulative values. This carries fractional payouts forward across clusters and cascades and reconciles every displayed win with the final payout. A recorded cluster may contribute 0.00× at its point in the sequence. The frontend presents the values supplied by the Book.
+
 ## Export and checks
 
-`npm --prefix frontend run smoke:books` builds the Math engine and validates the roundtrip from Math through encoder and production parser using deterministic test seeds and a test-only settlement function.
+`npm --prefix frontend run smoke:books` builds the Math engine and verifies the approved settlement rule and roundtrip from Math through the encoder and production parser using deterministic test seeds.
 
-`npm --prefix frontend run build:books` builds the offline export CLI in `frontend/dist-books-export/`. The CLI accepts a JSONL list of approved seed weights. Each line contains an increasing safe integer `id`, the exact Math `seed` and a base-10 integer `weight` encoded as a string. The settlement module must export a function that takes cumulative raw Math bet multiples and returns integer Stake units. The export validates every generated Book against the production decoder.
+`npm --prefix frontend run build:books` builds the offline export CLI in `frontend/dist-books-export/`. The CLI accepts a JSONL list of approved seed weights. Each line contains an increasing safe integer `id`, the exact Math `seed` and a base-10 integer `weight` encoded as a string. The exporter applies the built-in settlement rule and validates every generated Book against the production decoder.
 
 ```bash
 node frontend/dist-books-export/export-books.mjs \
   --input seed-weights.jsonl \
-  --settlement approved-settlement.mjs \
   --output settled-books.jsonl
 
 .vendor/stake-math-sdk/env/bin/python publishing/stake_package.py \

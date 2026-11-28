@@ -1,46 +1,47 @@
 import { CHAOS_METER_THRESHOLD, MAX_WIN_MULTIPLIER } from '../math/dist/config.js';
+import {
+  MAX_RAW_PAYOUT_UNITS,
+  STAKE_PAYOUT_MULTIPLIER_SCALE,
+  settleRawPayoutUnits,
+  toRawPayoutUnits,
+} from '../math/dist/stakeSettlement.js';
 
-const UNITS_PER_BET = 100;
-const MAX_BOOK_WIN = MAX_WIN_MULTIPLIER * UNITS_PER_BET;
+const MAX_BOOK_WIN = MAX_WIN_MULTIPLIER * STAKE_PAYOUT_MULTIPLIER_SCALE;
 
 /** @param {number} id
  *  @param {import('../math/dist/types.js').TracedSpinResult} spin
- *  @param {(rawWin: number) => number} settle Cumulative raw payout -> approved integer Stake units.
  */
-export function encodeStakeBook(id, { result, trace }, settle) {
+export function encodeStakeBook(id, { result, trace }) {
   if (!Number.isSafeInteger(id) || id < 0) throw new Error('Stake book ID must be a non-negative safe integer');
-  if (typeof settle !== 'function') throw new Error('An explicit payout settlement policy is required');
 
   const [base, ...features] = trace;
   if (base?.type !== 'base' || !result.finalBoard) throw new Error('Expected a complete Math spin trace');
   const events = [];
-  let rawProgress = 0;
+  let rawProgressUnits = 0;
   let paidUnits = 0;
   let chaosEnergy = 0;
   const push = (event) => events.push({ index: events.length, ...event });
-  const currentWin = () => paidUnits / UNITS_PER_BET;
+  const currentWin = () => paidUnits / STAKE_PAYOUT_MULTIPLIER_SCALE;
 
-  function advance(rawWin) {
-    const nextRaw = Math.min(MAX_WIN_MULTIPLIER, rawWin);
-    const nextPaid = settle(nextRaw);
-    if (!Number.isFinite(rawWin) || nextRaw < rawProgress || !Number.isSafeInteger(nextPaid)
-        || nextPaid < paidUnits || nextPaid > MAX_BOOK_WIN || nextPaid % 10 !== 0) {
-      throw new Error('Settlement must yield monotonic Stake 0.10× steps within the Math cap');
-    }
-    const delta = (nextPaid - paidUnits) / UNITS_PER_BET;
-    rawProgress = nextRaw;
+  function advance(rawUnits) {
+    const nextRaw = Math.min(MAX_RAW_PAYOUT_UNITS, rawUnits);
+    const nextPaid = settleRawPayoutUnits(nextRaw);
+    const delta = (nextPaid - paidUnits) / STAKE_PAYOUT_MULTIPLIER_SCALE;
+    rawProgressUnits = nextRaw;
     paidUnits = nextPaid;
     return delta;
   }
 
   function appendCascades(sequence) {
     for (const cascade of sequence.cascades) {
-      const endRaw = rawProgress + cascade.cascadeWin;
+      const endRawUnits = Math.min(MAX_RAW_PAYOUT_UNITS, rawProgressUnits + toRawPayoutUnits(cascade.cascadeWin));
       const scale = cascade.chainMultiplier * cascade.specialMultiplier * cascade.payoutScale;
       const wins = cascade.clusters.map((cluster, index) => ({
         symbol: cluster.symbol,
         cells: cluster.cells,
-        amount: advance(index === cascade.clusters.length - 1 ? endRaw : Math.min(endRaw, rawProgress + cluster.basePayout * scale)),
+        amount: advance(index === cascade.clusters.length - 1
+          ? endRawUnits
+          : Math.min(endRawUnits, rawProgressUnits + toRawPayoutUnits(cluster.basePayout * scale))),
       }));
       chaosEnergy = Math.min(CHAOS_METER_THRESHOLD, chaosEnergy + cascade.chaosEnergy);
       push({
@@ -75,16 +76,12 @@ export function encodeStakeBook(id, { result, trace }, settle) {
     }
   }
 
-  if (settle(0) !== 0 || settle(MAX_WIN_MULTIPLIER) !== MAX_BOOK_WIN) {
-    throw new Error('Settlement must preserve zero and the Math cap');
-  }
-
   push({ type: 'spin_start', contractVersion: '2', initialBoard: base.sequence.initialBoard });
   appendCascades(base.sequence);
   for (const step of features) {
     switch (step.type) {
       case 'scatter_award':
-        advance(rawProgress + step.trigger.pay);
+        advance(rawProgressUnits + toRawPayoutUnits(step.trigger.pay));
         push({ type: 'scatter_award', positions: step.trigger.positions, freeSpins: step.trigger.freeSpins, winAfter: currentWin() });
         break;
       case 'free_spins':
@@ -115,7 +112,7 @@ export function encodeStakeBook(id, { result, trace }, settle) {
     }
   }
 
-  if (Math.abs(rawProgress - result.totalWin) > 1e-8 || paidUnits !== settle(result.totalWin)) {
+  if (rawProgressUnits !== toRawPayoutUnits(result.totalWin)) {
     throw new Error('Stake book playback does not match the settled Math result');
   }
   push({

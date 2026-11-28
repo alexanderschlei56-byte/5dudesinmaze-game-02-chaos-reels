@@ -22,6 +22,7 @@
   } from './lib/rgs';
   import { fetchStakeReplay, isStakeReplayLaunch, parseStakeReplayLaunch, type StakeReplayLaunch } from './lib/stakeReplay';
   import { StakeGameSession } from './lib/stakeSession';
+  import { CHAOS_REELS_ORDERED_EVENT_CONTRACT_VERSION } from './lib/stakeEvents';
   import type { PresentationSnapshot, BoardPlaybackPort } from './lib/stateMachine';
   import { SpinPresentationMachine } from './lib/stateMachine';
   import {
@@ -455,7 +456,12 @@
             <div><dt>Board</dt><dd>{BOARD_LABEL}</dd></div>
             <div><dt>Connection</dt><dd>{connectionMode}</dd></div>
           </dl>
-          <ul class="rules-list">{#each RULES as rule}<li>{rule}</li>{/each}</ul>
+          <ul class="rules-list">
+            {#each RULES as rule}<li>{rule}</li>{/each}
+            {#if lastOutcome?.replay?.eventContractVersion === CHAOS_REELS_ORDERED_EVENT_CONTRACT_VERSION}
+              <li>The round payout is rounded to the nearest 0.10× of the {social ? 'base play amount' : 'base bet'}. Halfway values round up.</li>
+            {/if}
+          </ul>
           <div class="chain-list">
             {#each CHAIN_MULTIPLIERS as item}<span>C{item.cascade}: <strong>{item.multiplier}×</strong></span>{/each}
           </div>

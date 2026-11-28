@@ -130,6 +130,10 @@ const malformed = structuredClone(events);
 malformed[3]!.wins = [{ symbol: 'diamond', cells: bottomRow.slice(0, 5), amount: 2 }];
 assert.throws(() => parseStakeRoundToPresentation({ ...book, events: malformed }), /winning amounts/);
 
+const offIncrement = structuredClone(events);
+offIncrement[3]!.wins = [{ symbol: 'diamond', cells: bottomRow.slice(0, 5), amount: 3.01 }];
+assert.throws(() => parseStakeRoundToPresentation({ ...book, events: offIncrement }), /0\.10× payout increments/);
+
 const unknownEvent = structuredClone(events);
 unknownEvent.find((event) => event.type === 'feature_start' && event.id === 'double-chaos-two')!.eventId = 'unknown';
 assert.throws(() => parseStakeRoundToPresentation({ ...book, events: unknownEvent }), /eventId is unsupported/);

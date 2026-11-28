@@ -36,15 +36,48 @@ function aggregateRateObject(key) {
   ]));
 }
 
-const rtpValues = reports.map((report) => report.summary.rtp);
-const rtpMean = rtpValues.reduce((sum, value) => sum + value, 0) / rtpValues.length;
-const rtpVariance = rtpValues.length > 1
-  ? rtpValues.reduce((sum, value) => sum + (value - rtpMean) ** 2, 0) / (rtpValues.length - 1)
-  : 0;
-const chunkRtpSampleStdDev = Math.sqrt(rtpVariance);
-const chunkRtpStandardError = chunkRtpSampleStdDev / Math.sqrt(rtpValues.length);
-const chunkRtp95CiLow = rtpMean - 1.96 * chunkRtpStandardError;
-const chunkRtp95CiHigh = rtpMean + 1.96 * chunkRtpStandardError;
+function summarizeChunkRtps(rtpValues) {
+  const chunkRtpMean = rtpValues.reduce((sum, value) => sum + value, 0) / rtpValues.length;
+  const rtpVariance = rtpValues.length > 1
+    ? rtpValues.reduce((sum, value) => sum + (value - chunkRtpMean) ** 2, 0) / (rtpValues.length - 1)
+    : 0;
+  const chunkRtpSampleStdDev = Math.sqrt(rtpVariance);
+  const chunkRtpStandardError = chunkRtpSampleStdDev / Math.sqrt(rtpValues.length);
+  return {
+    chunkRtpMean,
+    chunkRtpSampleStdDev,
+    chunkRtpStandardError,
+    chunkRtp95CiLow: chunkRtpMean - 1.96 * chunkRtpStandardError,
+    chunkRtp95CiHigh: chunkRtpMean + 1.96 * chunkRtpStandardError,
+  };
+}
+
+function aggregateStakeSettlement() {
+  const chunks = reports.map(({ summary }) => summary.stakeSettlement);
+  if (chunks.some((chunk) => chunk == null)) return undefined;
+
+  const { payoutMultiplierScale } = chunks[0];
+  if (!Number.isSafeInteger(payoutMultiplierScale) || payoutMultiplierScale <= 0
+      || chunks.some((chunk) => chunk.payoutMultiplierScale !== payoutMultiplierScale)) {
+    throw new Error("Stake settlement chunks must share a positive integer payout multiplier scale");
+  }
+
+  const totalPayoutUnits = chunks.reduce((sum, chunk) => sum + chunk.totalPayoutUnits, 0);
+  if (!Number.isSafeInteger(totalPayoutUnits)) {
+    throw new Error("Total Stake payout units exceed the safe integer range");
+  }
+  const nonZeroHits = chunks.reduce((sum, chunk) => sum + chunk.nonZeroHits, 0);
+  const capHits = chunks.reduce((sum, chunk) => sum + chunk.maxWinCapHits, 0);
+  return {
+    payoutMultiplierScale,
+    totalPayoutUnits,
+    rtp: totalPayoutUnits / (payoutMultiplierScale * totalSpins),
+    nonZeroHits,
+    nonZeroHitRate: nonZeroHits / totalSpins,
+    maxWinCapHits: capHits,
+    ...(chunks.length > 1 ? summarizeChunkRtps(chunks.map(({ rtp }) => rtp)) : {}),
+  };
+}
 
 const totalWin = reports.reduce((sum, report) => sum + report.summary.totalWin, 0);
 const estimatedWinningSpins = reports.reduce(
@@ -52,6 +85,7 @@ const estimatedWinningSpins = reports.reduce(
   0,
 );
 const maxWinCapHits = sumField("maxWinCapHits");
+const stakeSettlement = aggregateStakeSettlement();
 
 const summary = {
   spins: totalSpins,
@@ -81,6 +115,7 @@ const summary = {
   maxWinCapHits,
   maxWinCapHitRate: maxWinCapHits / totalSpins,
   maxObservedWin: Math.max(...reports.map((report) => report.summary.maxObservedWin)),
+  ...(stakeSettlement ? { stakeSettlement } : {}),
 };
 
 const aggregate = {
@@ -96,12 +131,9 @@ const aggregate = {
     chaosCoreRate: report.summary.chaosCoreRate,
     maxWinCapHits: report.summary.maxWinCapHits ?? 0,
     maxObservedWin: report.summary.maxObservedWin,
+    ...(stakeSettlement ? { stakeSettlement: report.summary.stakeSettlement } : {}),
   })),
-  chunkRtpMean: rtpMean,
-  chunkRtpSampleStdDev,
-  chunkRtpStandardError,
-  chunkRtp95CiLow,
-  chunkRtp95CiHigh,
+  ...summarizeChunkRtps(reports.map((report) => report.summary.rtp)),
   summary,
 };
 
