@@ -6,7 +6,7 @@ The documented 100M baseline measured 96.010970% RTP before Scatter and Free Spi
 
 The current Math keeps outcome calculation independent of whether board details are included in the result. The regression `chaos-reels-post-scatter-boards-241309` covers Scatter Free Spins followed by CHAOS CORE. Both output modes now pay 125.0702×. The full recorded outcome matched the preceding implementation for this regression and 10,000 additional deterministic seeds.
 
-The post-fix, pre-calibration 100M sample measured **92.922169% raw RTP** with a 95% interval of **92.802493%–93.041844%**. The 96.00% target falls outside the interval. The raw hit rate was 22.102346%. Base cascades averaged 0.24978238 per paid spin, Scatter triggered in 0.141624% of paid spins and one outcome reached the 10,000× cap. The historical pre-Scatter sample reached 96.010970%. The UI omits RTP pending validation of the release Math and settled payouts.
+The post-fix, pre-calibration 100M sample measured **92.922169% raw RTP** with a 95% interval of **92.802493%–93.041844%**. The 96.00% target falls outside the interval. The raw hit rate was 22.102346%. Base cascades averaged 0.24978238 per paid spin, Scatter triggered in 0.141624% of paid spins and one outcome reached the 10,000× cap. The historical pre-Scatter sample reached 96.010970%.
 
 The 100 uniquely seeded one-million-round jobs all completed simulation at commit `bb6ed9ea009b05163b4075942f7f25df0bffe995`. GitHub rejected artifact uploads on storage quota. The report was reconstructed from all 100 job logs and passed through the existing `simulations/aggregate.mjs`. [Math Validation run](https://github.com/alexanderschlei56-byte/5dudesinmaze-game-02-chaos-reels/actions/runs/46177599696)
 
@@ -35,7 +35,17 @@ The 100M check reported 95.8795023% settled RTP with a 95% interval of 95.763012
 
 ### v0.3.2 correction
 
-The interval at scale 15.00 ends 0.004008 percentage points below the target. Applying the paired estimate of about 0.724 percentage points per event-scale unit gives an isolated correction of 0.17, to scale **15.17**. The independent holdout uses `chaos-reels-settled-100m-v4-0..99`. It uses the same approved settlement rule, cluster paytable, cap and feature trigger parameters.
+The interval at scale 15.00 ended 0.004008 percentage points below the target. Applying the paired estimate of about 0.724 percentage points per event-scale unit gives an isolated correction of 0.17, to scale **15.17**. The independent holdout uses `chaos-reels-settled-100m-v4-0..99` under the same settlement rule, cluster paytable, cap and feature trigger parameters.
+
+The 100M holdout reported **96.0975893% settled RTP** with a 95% interval of **95.9731241%–96.2220545%**, which includes the 96.00% target. Raw RTP was 96.1836127%, paid hit rate was 22.104707%, and paid wins of 250× or more occurred in 0.009411% of rounds. The highest paid result in that holdout was 7,821.30×. The runner finished every simulation chunk. Artifact uploads failed at the repository storage quota, so the aggregate was regenerated from all 100 job logs. [v0.3.2 validation jobs](https://github.com/alexanderschlei56-byte/5dudesinmaze-game-02-chaos-reels/actions/runs/46191427719)
+
+The earlier 100M candidate sample contributed separate evidence for the cap. Its one candidate chunk, `chaos-reels-settled-100m-v3-33`, was replayed in full on v0.3.2 and reproduced the naturally generated 10,000× outcome. The largest raw payout across the other 99 earlier chunks was 7,749.0502×. Multiplying that upper bound by the largest possible increase, 15.17 / 15.00, bounds their current payouts below the 9,999.95× settlement cutoff. Each changed payout component scales linearly, and the cap is the only payout-dependent stop. This gives one cap hit across the two distinct 100M seed sets for weighting. The rate is a sample estimate. Studio's published guidance typically expects max wins more often than once per 10 million rounds, depending on the payout, so the current cap frequency remains subject to its review. [Stake Math requirements](https://github.com/engineio/docs/blob/main/src/routes/docs/approval/math-requirements/%2Bpage.svx)
+
+### v0.3.2 Studio bundle
+
+The independent million-seed pool `chaos-reels-release-base-v1` plus the recorded cap seed yields **1,000,001 BASE Books** with **2,336,219 events**. The release lookup table settles at **96.00% RTP** (96.00000000639216% before display rounding), with **22.041477%** paid hit rate and a **10,000×** maximum. The cap has one positive-weight Book and an exact table probability of `50 / 10,012,260,416`. The shared paytable is unchanged. Ordinary paid Books have a uniform relative weight. Losing Book weights supply the final RTP adjustment. [Export commands and cap evidence](stake-event-contract-v2.md#export-and-checks)
+
+The pinned Stake Math SDK checked every Book against its lookup-table payout, with no volatility guardrail violations. The paired production frontend shows 96.00% only for jurisdictions that permit RTP disclosure. Browser coverage exercises the v2 settlement display before the first bet, precise sub-cent wallet and replay values, replay repeats, and historical v1 replay. Studio upload and verification of the operator wallet, reconnect, settlement and public replay remain pending.
 
 ## Client and assets
 

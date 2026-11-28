@@ -96,6 +96,8 @@ def write_package(source, output, max_payout, *, release=False):
         # The title targets 96.0%; the pinned SDK flags RTP above 96.7% in its guardrails.
         if release and not (96 * total_weight <= weighted_payout and 10 * weighted_payout <= 967 * total_weight):
             raise ValueError('Release BASE weighted RTP must be between 96.0% and 96.7%')
+        if release and max_paid_payout != max_payout:
+            raise ValueError('The configured maximum payout must have positive weight in the release package')
 
         manifest = {'modes': [{'name': 'BASE', 'cost': 1, 'events': BOOKS_FILE, 'weights': WEIGHTS_FILE}]}
         (staging / 'index.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
@@ -126,7 +128,7 @@ def main():
     parser.add_argument('input', type=Path, help='ordered JSONL of settled, weighted books')
     parser.add_argument('output', type=Path, help='a new directory for Stake upload files')
     parser.add_argument('--max-payout', required=True, type=int, help='shared Math cap in integer book units')
-    parser.add_argument('--release', action='store_true', help='enforce the Stake Studio RTP range')
+    parser.add_argument('--release', action='store_true', help='enforce the release RTP and payable maximum win')
     args = parser.parse_args()
     print(json.dumps(write_package(args.input, args.output, args.max_payout, release=args.release)))
 

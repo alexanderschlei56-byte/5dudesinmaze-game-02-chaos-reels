@@ -53,33 +53,23 @@
     </div>
 
     <div class="hit-panel-rows">
-      {#if hitPanel.length > 0}
-        {#each hitPanel as entry, index (entry)}
-          <div
-            animate:flip={{ duration: 190 }}
-            in:fly={{ y: -12, duration: 170 }}
-            class:latest={index === 0}
-            class="hit-row"
-          >
-            <span class="hit-count">{entry.count}</span>
-            <span class="hit-symbol" style={symbolStyle(entry.symbol)} aria-hidden="true"></span>
-            <span class="hit-value">
-              <strong>{rowValue(entry)}</strong>
-              {#if entry.multiplierLabel}
-                <small>{entry.multiplierLabel}</small>
-              {/if}
-            </span>
-          </div>
-        {/each}
-      {:else}
-        {#each Array(5) as _, index}
-          <div class="hit-row placeholder" aria-hidden="true">
-            <span class="hit-count">{index === 0 ? '0' : ''}</span>
-            <span class="hit-symbol"></span>
-            <span class="hit-value"><strong>--</strong></span>
-          </div>
-        {/each}
-      {/if}
+      {#each hitPanel as entry, index (entry)}
+        <div
+          animate:flip={{ duration: 190 }}
+          in:fly={{ y: -12, duration: 170 }}
+          class:latest={index === 0}
+          class="hit-row"
+        >
+          <span class="hit-count">{entry.count}</span>
+          <span class="hit-symbol" style={symbolStyle(entry.symbol)} aria-hidden="true"></span>
+          <span class="hit-value">
+            <strong>{rowValue(entry)}</strong>
+            {#if entry.multiplierLabel}
+              <small>{entry.multiplierLabel}</small>
+            {/if}
+          </span>
+        </div>
+      {/each}
     </div>
 
     {#if newestHit?.multiplierLabel}
@@ -234,13 +224,4 @@
     opacity: .76;
   }
 
-  .placeholder {
-    opacity: .45;
-  }
-
-  .placeholder .hit-symbol {
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(154, 255, 112, .22), rgba(177, 76, 255, .18) 52%, transparent 58%);
-    filter: none;
-  }
 </style>

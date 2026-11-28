@@ -1,0 +1,27 @@
+{
+  "engineVersion": "0.3.2",
+  "summary": {
+    "spins": 200000000,
+    "stakeSettlement": {
+      "maxWinCapHits": 1,
+      "maxWinSeeds": [
+        "chaos-reels-settled-100m-v3-33:475689"
+      ]
+    }
+  },
+  "holdout": {
+    "spins": 100000000,
+    "maxWinCapHits": 0,
+    "githubActionsRun": 46191427719
+  },
+  "priorPool": {
+    "spins": 100000000,
+    "githubActionsRun": 46190443401,
+    "baseScale": 15,
+    "newScale": 15.17,
+    "rerunSeedPrefix": "chaos-reels-settled-100m-v3-33",
+    "rerunSpins": 1000000,
+    "maxRawPayoutBoundForOther99Chunks": 7836.872768933334,
+    "halfUpCapMinimum": 9999.95
+  }
+}

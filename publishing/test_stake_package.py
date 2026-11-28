@@ -89,5 +89,15 @@ class StakePackageTests(TestCase):
             write_package(self.source, self.output, 1_000_000, release=True)
         self.assertFalse(self.output.exists())
         self.write_books(book(0, 0, 4), book(1, 100, 96))
-        report = write_package(self.source, self.output, 1_000_000, release=True)
+        report = write_package(self.source, self.output, 100, release=True)
         self.assertEqual(report['weightedRtp'], '0.96')
+
+    def test_release_requires_a_positive_weight_maximum_win(self):
+        self.write_books(book(0, 0, 4), book(1, 100, 96), book(2, 1_000_000, 0))
+        with self.assertRaisesRegex(ValueError, 'maximum payout must have positive weight'):
+            write_package(self.source, self.output, 1_000_000, release=True)
+        self.assertFalse(self.output.exists())
+
+        self.write_books(book(0, 0, 31_247), book(1, 1_000_000, 3))
+        report = write_package(self.source, self.output, 1_000_000, release=True)
+        self.assertEqual(report['maxPaidPayoutMultiplier'], 1_000_000)

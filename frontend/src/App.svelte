@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { STAKE_PAYOUT_INCREMENT, STAKE_PAYOUT_MULTIPLIER_SCALE } from '../../math/src/stakeSettlement.js';
   import './integration.css';
   import BoardStage from './lib/BoardStage.svelte';
   import FeatureVfxOverlay from './lib/FeatureVfxOverlay.svelte';
@@ -88,11 +89,17 @@
   let social = false;
   let rendererNeedsReload = false;
   let rendererEpoch = 0;
+  let hasSettledBookRules = false;
+
+  const settlementIncrement = (STAKE_PAYOUT_INCREMENT / STAKE_PAYOUT_MULTIPLIER_SCALE).toFixed(2);
 
   $: replayHasMoney = replayLaunch?.amount !== undefined && replayLaunch.currency !== undefined;
   $: selectedBet = selectedBetApi === null ? 0 : apiAmountToDisplay(selectedBetApi);
   $: controlsLocked = networkBusy || presentation.busy || connectionMode === 'booting' || connectionMode === 'error';
   $: social = Boolean(launchParams?.social || jurisdiction?.socialCasino || replayLaunch?.social || ['XGC', 'XSC'].includes(currency));
+  $: hasSettledBookRules = lastOutcome?.replay
+    ? lastOutcome.replay.eventContractVersion === CHAOS_REELS_ORDERED_EVENT_CONTRACT_VERSION
+    : connectionMode === 'stake';
 
   function syncPresentation(snapshot: PresentationSnapshot) {
     presentation = snapshot;
@@ -450,8 +457,8 @@
           </dl>
           <ul class="rules-list">
             {#each RULES as rule}<li>{rule}</li>{/each}
-            {#if lastOutcome?.replay?.eventContractVersion === CHAOS_REELS_ORDERED_EVENT_CONTRACT_VERSION}
-              <li>The round payout is rounded to the nearest 0.10× of the {social ? 'base play amount' : 'base bet'}. Halfway values round up.</li>
+            {#if hasSettledBookRules}
+              <li>The round total is rounded to the nearest {settlementIncrement}× of the {social ? 'base play amount' : 'base bet'}. Halfway values round up.</li>
             {/if}
           </ul>
           <div class="chain-list">
@@ -463,6 +470,9 @@
           <p class="muted-copy">A malfunction voids all wins and plays. Keep a stable internet connection. If disconnected, reload to finish the current round. Expected return is calculated over many plays. The board and reels are illustrations. The remote game server determines and settles winnings. CHAOS REELS™ © 2026 5DUDESinMAZE.</p>
         {:else if infoTab === 'paytable'}
           <p class="muted-copy">Cluster wins are shown as multiples of the {social ? 'base play amount' : 'base bet'}, before chain and special multipliers.</p>
+          {#if hasSettledBookRules}
+            <p class="muted-copy">The cluster table shows values before round settlement. The round total uses {settlementIncrement}× increments.</p>
+          {/if}
           <div class="paytable-wrap">
             <table class="paytable cluster-paytable">
               <thead><tr><th>Symbol</th>{#each CLUSTER_BUCKET_LABELS as bucket}<th>{bucket}</th>{/each}</tr></thead>

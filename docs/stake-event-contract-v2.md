@@ -23,9 +23,9 @@ Each cluster's settled contribution is the difference between consecutive settle
 `publishing/prepare-seed-weights.mjs` prepares a fixed independent BASE seed pool. It keeps equal conditional weights for ordinary paid results, anchors the maximum win to the frequency observed in the matching Math validation, and distributes the remaining weight across losing Books. It reports the final paid hit and maximum-win probabilities alongside weighted RTP.
 
 ```bash
-npm --prefix math run build
+npm --prefix frontend run build:books
 node publishing/prepare-seed-weights.mjs \
-  --validation settled-100m.json \
+  --validation publishing/validation/base-v0.3.2-cap-evidence.json \
   --seed-prefix chaos-reels-release-base-v1 \
   --spins 1000000 \
   --output seed-weights.jsonl
