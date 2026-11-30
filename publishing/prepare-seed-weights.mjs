@@ -7,9 +7,12 @@ import { parseArgs } from 'node:util';
 import { MAX_WIN_MULTIPLIER, resolveSpin, settleStakePayout, STAKE_PAYOUT_MULTIPLIER_SCALE } from '../math/dist/index.js';
 
 const TARGET_PAYOUT_UNITS = 96n;
-const REGULAR_WIN_BOOK_WEIGHT = 10_000n;
+const REGULAR_WIN_BOOK_WEIGHT = 10_000n * TARGET_PAYOUT_UNITS;
 const MAX_WEIGHT_TOTAL = (1n << 64n) - 1n;
 const MAX_PAYOUT_UNITS = settleStakePayout(MAX_WIN_MULTIPLIER);
+const UPPER_TAIL_PAYOUT_UNITS = 5_000 * STAKE_PAYOUT_MULTIPLIER_SCALE;
+// Leave room below Stake's typical one-in-ten-million max-win guidance.
+const TARGET_MAX_WIN_ODDS = 9_000_000n;
 
 const { values } = parseArgs({ options: {
   validation: { type: 'string' }, output: { type: 'string' },
@@ -25,16 +28,23 @@ const validation = JSON.parse(readFileSync(values.validation, 'utf8'));
 const { version: engineVersion } = JSON.parse(readFileSync(new URL('../math/package.json', import.meta.url), 'utf8'));
 const { spins, stakeSettlement } = validation.summary ?? {};
 const { maxWinCapHits, maxWinSeeds } = stakeSettlement ?? {};
+const upperTailOutcomes = validation.upperTail?.outcomes ?? [];
 if (validation.engineVersion !== engineVersion || !Number.isSafeInteger(spins) || spins <= 0 ||
     !Number.isSafeInteger(maxWinCapHits) || maxWinCapHits <= 0 || maxWinCapHits >= spins ||
     !Array.isArray(maxWinSeeds) || !maxWinSeeds.length || maxWinSeeds.length > maxWinCapHits ||
     !maxWinSeeds.every((seed) => typeof seed === 'string' && seed.length > 0)) {
   throw new Error('Validation must report the current Math version and naturally observed maximum wins');
 }
+if (!Array.isArray(upperTailOutcomes) || !upperTailOutcomes.every((outcome) =>
+    typeof outcome?.seed === 'string' && outcome.seed.length > 0 &&
+    Number.isInteger(outcome.payoutMultiplier) && outcome.payoutMultiplier >= UPPER_TAIL_PAYOUT_UNITS &&
+    outcome.payoutMultiplier < MAX_PAYOUT_UNITS)) {
+  throw new Error('Upper-tail evidence must contain seeds and their settled payouts from 5,000× up to the cap');
+}
 
 const seedPrefix = values['seed-prefix'];
 const poolPayouts = new Uint32Array(count);
-const capSeeds = new Set();
+const tailBooks = new Map();
 let losingCount = 0n;
 let regularWinCount = 0n;
 let regularPayoutSum = 0n;
@@ -42,7 +52,7 @@ for (let id = 0; id < count; id++) {
   const seed = `${seedPrefix}:${id}`;
   const payout = settleStakePayout(resolveSpin(seed, { recordBoards: false }).totalWin);
   poolPayouts[id] = payout;
-  if (payout === MAX_PAYOUT_UNITS) capSeeds.add(seed);
+  if (payout >= UPPER_TAIL_PAYOUT_UNITS) tailBooks.set(seed, payout);
   else if (payout === 0) losingCount++;
   else {
     regularWinCount++;
@@ -55,40 +65,48 @@ for (const seed of maxWinSeeds) {
   if (settleStakePayout(resolveSpin(seed, { recordBoards: false }).totalWin) !== MAX_PAYOUT_UNITS) {
     throw new Error(`Validated max-win seed ${seed} does not pay the current cap`);
   }
-  capSeeds.add(seed);
+  tailBooks.set(seed, MAX_PAYOUT_UNITS);
+}
+for (const { seed, payoutMultiplier } of upperTailOutcomes) {
+  if (settleStakePayout(resolveSpin(seed, { recordBoards: false }).totalWin) !== payoutMultiplier) {
+    throw new Error(`Validated upper-tail seed ${seed} does not pay its recorded amount`);
+  }
+  tailBooks.set(seed, payoutMultiplier);
 }
 
-// Preserve the conditional mix of ordinary paid outcomes. Give max wins their
-// audited frequency and spread the remaining weight evenly across losing books.
+// All paid weights are multiples of the target payout units, so the total weight
+// can deliver exact target RTP. Round the common tail weight up to meet the odds.
 const regularPayoutMass = REGULAR_WIN_BOOK_WEIGHT * regularPayoutSum;
-const capPayout = BigInt(MAX_PAYOUT_UNITS);
-const capRateNumerator = BigInt(maxWinCapHits);
-const capWeightDenominator = BigInt(spins) * TARGET_PAYOUT_UNITS - capRateNumerator * capPayout;
-if (capWeightDenominator <= 0n) throw new Error('Validated cap frequency alone would exceed the target RTP');
-const capWeight = (capRateNumerator * regularPayoutMass + capWeightDenominator / 2n) / capWeightDenominator;
-const payoutMass = regularPayoutMass + capWeight * capPayout;
+let tailPayoutSum = 0n;
+let capCount = 0n;
+for (const payout of tailBooks.values()) {
+  tailPayoutSum += BigInt(payout);
+  if (payout === MAX_PAYOUT_UNITS) capCount++;
+}
+const tailWeightDenominator = TARGET_PAYOUT_UNITS * (TARGET_MAX_WIN_ODDS * capCount * TARGET_PAYOUT_UNITS - tailPayoutSum);
+if (tailWeightDenominator <= 0n) throw new Error('The target upper-tail frequency alone would exceed the target RTP');
+const tailBookWeight = TARGET_PAYOUT_UNITS * ((regularPayoutMass + tailWeightDenominator - 1n) / tailWeightDenominator);
+const capWeight = capCount * tailBookWeight;
+const payoutMass = regularPayoutMass + tailBookWeight * tailPayoutSum;
 const totalWeight = payoutMass / TARGET_PAYOUT_UNITS;
-const losingWeight = totalWeight - regularWinCount * REGULAR_WIN_BOOK_WEIGHT - capWeight;
-if (capWeight < BigInt(capSeeds.size) || losingWeight < losingCount || totalWeight > MAX_WEIGHT_TOTAL) {
-  throw new Error('The validated distribution cannot be represented by positive uint64 Book weights');
+const losingWeight = totalWeight - regularWinCount * REGULAR_WIN_BOOK_WEIGHT - tailBookWeight * BigInt(tailBooks.size);
+if (capWeight * TARGET_MAX_WIN_ODDS < totalWeight || losingWeight < losingCount || totalWeight > MAX_WEIGHT_TOTAL) {
+  throw new Error('The release distribution cannot meet its odds and RTP with positive uint64 Book weights');
 }
 
 function* weightedRows() {
   let lossOrdinal = 0n;
-  let capOrdinal = 0n;
   let id = 0;
   for (let sourceId = 0; sourceId < count; sourceId++) {
     const payout = poolPayouts[sourceId];
-    if (payout === MAX_PAYOUT_UNITS) continue;
+    if (payout >= UPPER_TAIL_PAYOUT_UNITS) continue;
     const weight = payout === 0
       ? losingWeight / losingCount + (lossOrdinal++ < losingWeight % losingCount ? 1n : 0n)
       : REGULAR_WIN_BOOK_WEIGHT;
     yield `${JSON.stringify({ id: id++, seed: `${seedPrefix}:${sourceId}`, weight: String(weight) })}\n`;
   }
-  const capCount = BigInt(capSeeds.size);
-  for (const seed of capSeeds) {
-    const weight = capWeight / capCount + (capOrdinal++ < capWeight % capCount ? 1n : 0n);
-    yield `${JSON.stringify({ id: id++, seed, weight: String(weight) })}\n`;
+  for (const seed of tailBooks.keys()) {
+    yield `${JSON.stringify({ id: id++, seed, weight: String(tailBookWeight) })}\n`;
   }
 }
 
@@ -104,7 +122,8 @@ try {
 
 console.log(JSON.stringify({
   engineVersion, seedPrefix, spins: count, losingBooks: Number(losingCount), regularWinBooks: Number(regularWinCount),
-  maxWinBooks: capSeeds.size, auditedMaxWinRate: maxWinCapHits / spins,
+  upperTailBooks: tailBooks.size, maxWinBooks: Number(capCount), auditedMaxWinRate: maxWinCapHits / spins,
+  targetMaxWinOdds: Number(TARGET_MAX_WIN_ODDS), maxWinWeight: String(capWeight),
   weightedRtp: Number(payoutMass) / Number(totalWeight) / STAKE_PAYOUT_MULTIPLIER_SCALE,
   paidHitRate: 1 - Number(losingWeight) / Number(totalWeight),
   maxWinRate: Number(capWeight) / Number(totalWeight),

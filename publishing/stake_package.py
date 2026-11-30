@@ -13,6 +13,8 @@ MAX_WEIGHT = (1 << 64) - 1
 # https://stake-engine.com/docs/math/math-file-format
 MAX_BOOK_BYTES = 1 << 20
 MAX_COMPRESSED_BYTES = (1 << 32) - 1
+# The release targets odds better than Stake's typical max-win guidance.
+MAX_WIN_ODDS_LIMIT = 10_000_000
 BOOKS_FILE = 'books_BASE.jsonl.zst'
 WEIGHTS_FILE = 'lookUpTable_BASE_0.csv'
 
@@ -64,6 +66,7 @@ def write_package(source, output, max_payout, *, release=False):
         previous_id, total_weight, weighted_payout = -1, 0, 0
         count = 0
         max_paid_payout = 0
+        max_win_weight = 0
 
         with (source.open(encoding='utf-8') as rows,
               (staging / WEIGHTS_FILE).open('w', encoding='utf-8', newline='\n') as weights,
@@ -79,6 +82,8 @@ def write_package(source, output, max_payout, *, release=False):
                 count += 1
                 if weight > 0:
                     max_paid_payout = max(max_paid_payout, payout)
+                    if payout == max_payout:
+                        max_win_weight += weight
 
                 book = {'id': book_id, 'payoutMultiplier': payout, 'events': row['events']}
                 payload = json.dumps(book, separators=(',', ':'), allow_nan=False).encode('utf-8')
@@ -98,6 +103,8 @@ def write_package(source, output, max_payout, *, release=False):
             raise ValueError('Release BASE weighted RTP must be between 96.0% and 96.7%')
         if release and max_paid_payout != max_payout:
             raise ValueError('The configured maximum payout must have positive weight in the release package')
+        if release and max_win_weight * MAX_WIN_ODDS_LIMIT <= total_weight:
+            raise ValueError('Release maximum wins must be more frequent than 1 in 10,000,000')
 
         manifest = {'modes': [{'name': 'BASE', 'cost': 1, 'events': BOOKS_FILE, 'weights': WEIGHTS_FILE}]}
         (staging / 'index.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
@@ -120,6 +127,7 @@ def write_package(source, output, max_payout, *, release=False):
         'totalWeight': total_weight,
         'weightedRtp': str(Decimal(weighted_payout) / (total_weight * 100)),
         'maxPaidPayoutMultiplier': max_paid_payout,
+        'maxWinWeight': max_win_weight,
     }
 
 
@@ -128,7 +136,7 @@ def main():
     parser.add_argument('input', type=Path, help='ordered JSONL of settled, weighted books')
     parser.add_argument('output', type=Path, help='a new directory for Stake upload files')
     parser.add_argument('--max-payout', required=True, type=int, help='shared Math cap in integer book units')
-    parser.add_argument('--release', action='store_true', help='enforce the release RTP and payable maximum win')
+    parser.add_argument('--release', action='store_true', help='enforce release RTP and maximum-win frequency')
     args = parser.parse_args()
     print(json.dumps(write_package(args.input, args.output, args.max_payout, release=args.release)))
 

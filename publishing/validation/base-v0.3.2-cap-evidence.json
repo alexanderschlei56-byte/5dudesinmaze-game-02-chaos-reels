@@ -23,5 +23,49 @@
     "rerunSpins": 1000000,
     "maxRawPayoutBoundForOther99Chunks": 7836.872768933334,
     "halfUpCapMinimum": 9999.95
+  },
+  "upperTail": {
+    "minimumWinMultiplier": 5000,
+    "sourceSpins": 200000000,
+    "replayedChunks": [
+      "chaos-reels-settled-100m-v3-2",
+      "chaos-reels-settled-100m-v3-33",
+      "chaos-reels-settled-100m-v3-51",
+      "chaos-reels-settled-100m-v3-73",
+      "chaos-reels-settled-100m-v4-12",
+      "chaos-reels-settled-100m-v4-27",
+      "chaos-reels-settled-100m-v4-34",
+      "chaos-reels-settled-100m-v4-66"
+    ],
+    "outcomes": [
+      {
+        "seed": "chaos-reels-settled-100m-v4-34:720735",
+        "payoutMultiplier": 512370
+      },
+      {
+        "seed": "chaos-reels-settled-100m-v4-66:909435",
+        "payoutMultiplier": 538340
+      },
+      {
+        "seed": "chaos-reels-settled-100m-v3-73:266347",
+        "payoutMultiplier": 632640
+      },
+      {
+        "seed": "chaos-reels-settled-100m-v4-27:130945",
+        "payoutMultiplier": 647640
+      },
+      {
+        "seed": "chaos-reels-settled-100m-v3-51:246756",
+        "payoutMultiplier": 708970
+      },
+      {
+        "seed": "chaos-reels-settled-100m-v4-12:838689",
+        "payoutMultiplier": 782130
+      },
+      {
+        "seed": "chaos-reels-settled-100m-v3-2:503515",
+        "payoutMultiplier": 783680
+      }
+    ]
   }
 }

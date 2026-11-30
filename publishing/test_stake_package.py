@@ -31,7 +31,10 @@ class StakePackageTests(TestCase):
     def test_manifest_books_and_lut_agree(self):
         self.write_books(book(2, 0, 9), book(4, 130, 1))
         report = write_package(self.source, self.output, 1_000_000)
-        self.assertEqual(report, {'outcomes': 2, 'totalWeight': 10, 'weightedRtp': '0.13', 'maxPaidPayoutMultiplier': 130})
+        self.assertEqual(report, {
+            'outcomes': 2, 'totalWeight': 10, 'weightedRtp': '0.13',
+            'maxPaidPayoutMultiplier': 130, 'maxWinWeight': 0,
+        })
 
         manifest = json.loads((self.output / 'index.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['modes'], [{'name': 'BASE', 'cost': 1, 'events': BOOKS_FILE, 'weights': WEIGHTS_FILE}])
@@ -101,3 +104,14 @@ class StakePackageTests(TestCase):
         self.write_books(book(0, 0, 31_247), book(1, 1_000_000, 3))
         report = write_package(self.source, self.output, 1_000_000, release=True)
         self.assertEqual(report['maxPaidPayoutMultiplier'], 1_000_000)
+
+    def test_release_checks_exact_weighted_maximum_win_frequency(self):
+        self.write_books(book(0, 0, 409_999), book(1, 100, 9_590_000), book(2, 1_000_000, 1))
+        with self.assertRaisesRegex(ValueError, 'more frequent than 1 in 10,000,000'):
+            write_package(self.source, self.output, 1_000_000, release=True)
+        self.assertFalse(self.output.exists())
+
+        self.write_books(book(0, 0, 409_998), book(1, 100, 9_590_000), book(2, 1_000_000, 1))
+        report = write_package(self.source, self.output, 1_000_000, release=True)
+        self.assertEqual(report['maxWinWeight'], 1)
+        self.assertEqual(report['totalWeight'], 9_999_999)

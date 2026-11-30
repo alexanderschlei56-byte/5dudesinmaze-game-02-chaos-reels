@@ -20,7 +20,7 @@ Each cluster's settled contribution is the difference between consecutive settle
 
 `npm --prefix frontend run build:books` builds the offline export CLI in `frontend/dist-books-export/`. The CLI accepts a JSONL list of approved seed weights. Each line contains an increasing safe integer `id`, the exact Math `seed` and a base-10 integer `weight` encoded as a string. The exporter applies the built-in settlement rule and validates every generated Book against the production decoder.
 
-`publishing/prepare-seed-weights.mjs` prepares a fixed independent BASE seed pool. It keeps equal conditional weights for ordinary paid results, anchors the maximum win to the frequency observed in the matching Math validation, and distributes the remaining weight across losing Books. It reports the final paid hit and maximum-win probabilities alongside weighted RTP.
+`publishing/prepare-seed-weights.mjs` starts with a fixed independent BASE seed pool, then adds the naturally generated upper-tail outcomes recorded in the validation evidence. It replays the recorded seeds and checks their settled payouts before assigning weights. Ordinary paid Books have a uniform relative weight. Books paying at least 5,000× share a separate weight that targets a maximum win at least once per nine million rounds. Losing weights bring the published RTP to exactly 96.00%. The audit reports the observed simulation frequency and the resulting weighted table probability separately.
 
 ```bash
 npm --prefix frontend run build:books
@@ -39,6 +39,6 @@ node frontend/dist-books-export/export-books.mjs \
   --max-payout 1000000 --release
 ```
 
-The target directory contains `index.json`, the Zstandard-compressed Books and the headerless weighted lookup CSV. The writer reports weighted RTP in decimal form. The release owner must verify the produced files with the Stake Math SDK and approved Studio launch configuration before upload.
+The target directory contains `index.json`, the Zstandard-compressed Books and the headerless weighted lookup CSV. The writer reports exact integer max-win and total weights alongside weighted RTP. Release validation rejects a maximum-win rate at or below once per ten million rounds. The release owner must verify the produced files with the Stake Math SDK and approved Studio launch configuration before upload.
 
 Set `VITE_CHAOS_REELS_BASE_RTP_PERCENT` to the audited package RTP as a percentage for the paired frontend build. The UI displays it when the RGS jurisdiction permits disclosure.
