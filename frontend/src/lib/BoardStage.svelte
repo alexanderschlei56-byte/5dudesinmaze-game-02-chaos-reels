@@ -369,8 +369,10 @@
 
   async function animateMatch(cascade: PlaybackCascade, generation: number, duration: number, reducedMotion: boolean) {
     renderBoard(cascade.boardBefore);
-    const nodes = cascade.removedCells
-      .map((position) => symbolNodes.get(positionKey(position)))
+    const positions = cascade.wins ? cascade.wins.flatMap((win) => win.cells) : cascade.removedCells;
+    const keys = Array.from(new Set(positions.map(positionKey)));
+    const nodes = keys
+      .map((key) => symbolNodes.get(key))
       .filter((node): node is Container => Boolean(node));
     const rings = new Graphics();
     const size = layout().cell * 0.90;

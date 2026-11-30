@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { simulate, simulateFeatureDelta } from "../math/dist/index.js";
 
@@ -18,9 +18,10 @@ const featureDelta = skipFeatureDelta
   ? null
   : simulateFeatureDelta(featureDeltaSpins, `${seedPrefix}-feature-delta`);
 const finishedAt = new Date();
+const { version: engineVersion } = JSON.parse(readFileSync(new URL("../math/package.json", import.meta.url), "utf8"));
 
 const report = {
-  engineVersion: "0.3.0",
+  engineVersion,
   seedPrefix,
   spins,
   startedAt: startedAt.toISOString(),

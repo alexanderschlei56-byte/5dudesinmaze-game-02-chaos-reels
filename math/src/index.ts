@@ -6,3 +6,4 @@ export * from "./specials.js";
 export * from "./chaos.js";
 export * from "./engine.js";
 export * from "./simulate.js";
+export * from "./stakeSettlement.js";

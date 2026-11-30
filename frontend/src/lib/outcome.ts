@@ -32,6 +32,12 @@ export type PlaybackMultiplierActivation = {
   value: PlaybackMultiplierValue;
 };
 
+export type PlaybackWin = {
+  symbol: SymbolId;
+  cells: Position[];
+  amount: number;
+};
+
 export type PlaybackCascade = {
   id: string;
   gravity: GravityDirection;
@@ -40,6 +46,9 @@ export type PlaybackCascade = {
   boardAfterRefill: Board;
   removedCells: Position[];
   multipliers?: PlaybackMultiplierActivation[];
+  wins?: PlaybackWin[];
+  chainMultiplier?: number;
+  specialMultiplier?: number;
 };
 
 export type PlaybackSequence = {

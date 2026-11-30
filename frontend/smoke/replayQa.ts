@@ -1,4 +1,5 @@
 import { MAX_WIN_MULTIPLIER } from '../../math/src/config.js';
+import './orderedBook';
 import { createMockRgsTransport } from '../src/lib/mockRgs';
 import { FIXED_STAKE_ROUND } from '../src/lib/mockStakeRound';
 import type { Board, PlaybackOptions, PlaybackSequence } from '../src/lib/outcome';

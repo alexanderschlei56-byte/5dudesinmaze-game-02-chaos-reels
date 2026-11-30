@@ -45,9 +45,17 @@ import type {
   FreeSpinsRound,
   GravityDirection,
   Position,
+  RecordedCascade,
   ScatterTrigger,
   SpinResult,
+  SpinTraceChaosEvent,
+  SpinTraceChaosRun,
+  SpinTraceCoreStep,
+  SpinTraceFreeSpins,
+  SpinTraceSequence,
+  SpinTraceStep,
   SymbolId,
+  TracedSpinResult,
 } from "./types.js";
 
 interface CascadeSequenceOptions {
@@ -66,6 +74,24 @@ interface CascadeSequenceResult {
   chaosThresholdReached: boolean;
   cascades: CascadeResult[];
   finalBoard: Board;
+}
+
+function hasRecordedBoards(cascade: CascadeResult): cascade is RecordedCascade {
+  return cascade.boardBefore !== undefined
+    && cascade.boardAfterRemoval !== undefined
+    && cascade.boardAfterRefill !== undefined;
+}
+
+function traceSequence(
+  initialBoard: Board,
+  sequence: CascadeSequenceResult,
+  gravity: GravityDirection,
+): SpinTraceSequence {
+  const { cascades } = sequence;
+  if (!cascades.every(hasRecordedBoards)) {
+    throw new Error("Traced cascades require board recording");
+  }
+  return { ...sequence, initialBoard, gravity, cascades };
 }
 
 function cloneBoard(board: Board): Board {
@@ -222,17 +248,16 @@ function resolveChaosEvent(
   recordBoards: boolean,
   maxCascades: number,
   specialsEnabled: boolean,
+  trace?: SpinTraceStep[] | SpinTraceCoreStep[],
 ): ChaosEventResult {
   const event = drawChaosEvent(rng);
   const operation = buildChaosEventOperation(event, sourceBoard, rng);
   const boardBefore = recordBoards ? cloneBoard(sourceBoard) : undefined;
+  let boardAfterRemoval: Board | undefined;
   let transformedBoard = cloneBoard(operation.board);
   if (operation.removeCells.length > 0) {
-    transformedBoard = applyGravityAndRefill(
-      removeCells(transformedBoard, operation.removeCells),
-      rng,
-      operation.gravity,
-    );
+    boardAfterRemoval = removeCells(transformedBoard, operation.removeCells);
+    transformedBoard = applyGravityAndRefill(boardAfterRemoval, rng, operation.gravity);
   }
   const boardAfterTransform = recordBoards ? cloneBoard(transformedBoard) : undefined;
   const sequence = resolveCascadeSequence(transformedBoard, rng, {
@@ -244,6 +269,18 @@ function resolveChaosEvent(
     specialsEnabled,
     countChaosEnergy: false,
   });
+
+  if (trace) {
+    const step: SpinTraceChaosEvent = {
+      type: "chaos_event",
+      event,
+      boardBefore: sourceBoard,
+      removedCells: operation.removeCells,
+      ...(boardAfterRemoval ? { boardAfterRemoval } : {}),
+      sequence: traceSequence(transformedBoard, sequence, operation.gravity),
+    };
+    trace.push(step);
+  }
 
   return {
     event,
@@ -260,17 +297,20 @@ function resolveChaosRun(
   recordBoards: boolean,
   maxCascades: number,
   specialsEnabled: boolean,
+  trace?: SpinTraceStep[] | SpinTraceCoreStep[],
 ): ChaosRunResult {
   let lives = CHAOS_RUN_STARTING_LIVES;
   let level = 0;
   let totalWin = 0;
   const rounds: ChaosRunRound[] = [];
+  const tracedRounds: SpinTraceChaosRun["rounds"] | undefined = trace ? [] : undefined;
 
   for (let round = 1; round <= CHAOS_RUN_MAX_ROUNDS && lives > 0; round += 1) {
     const livesBefore = lives;
     const roundLevel = level;
     const levelMultiplier = CHAOS_RUN_LEVEL_MULTIPLIERS[roundLevel] ?? 1;
-    const sequence = resolveCascadeSequence(generateBoard(rng), rng, {
+    const initialBoard = generateBoard(rng);
+    const sequence = resolveCascadeSequence(initialBoard, rng, {
       source: "chaos_run",
       payoutScale: CHAOS_RUN_PAYOUT_SCALE * levelMultiplier,
       gravity: "down",
@@ -288,20 +328,28 @@ function resolveChaosRun(
     }
 
     totalWin += sequence.totalWin;
-    rounds.push({
+    const roundResult = {
       round,
       level: roundLevel,
       livesBefore,
       livesAfter: lives,
       totalWin: sequence.totalWin,
       cascades: sequence.cascades,
-    });
+    };
+    rounds.push(roundResult);
+    if (tracedRounds) {
+      const { cascades, ...metadata } = roundResult;
+      tracedRounds.push({ ...metadata, sequence: traceSequence(initialBoard, sequence, "down") });
+    }
     if (totalWin >= MAX_WIN_MULTIPLIER) {
       totalWin = applyMaxWinCap(totalWin);
       break;
     }
   }
 
+  if (trace && tracedRounds) {
+    trace.push({ type: "chaos_run", totalWin, finalLevel: level, finalLives: lives, rounds: tracedRounds });
+  }
   return { totalWin, rounds, finalLevel: level, finalLives: lives };
 }
 
@@ -311,13 +359,16 @@ function resolveFreeSpins(
   recordBoards: boolean,
   maxCascades: number,
   specialsEnabled: boolean,
+  trace?: SpinTraceStep[],
 ): { outcome: FreeSpinsResult; finalBoard: Board | undefined } {
   let totalWin = 0;
   let finalBoard: Board | undefined;
   const rounds: FreeSpinsRound[] = [];
+  const tracedRounds: SpinTraceFreeSpins["rounds"] | undefined = trace ? [] : undefined;
 
   for (let spin = 1; spin <= trigger.freeSpins; spin += 1) {
-    const sequence = resolveCascadeSequence(generateBoard(rng), rng, {
+    const initialBoard = generateBoard(rng);
+    const sequence = resolveCascadeSequence(initialBoard, rng, {
       source: "free_spins",
       payoutScale: 1,
       gravity: "down",
@@ -329,12 +380,17 @@ function resolveFreeSpins(
 
     totalWin += sequence.totalWin;
     finalBoard = sequence.finalBoard;
-    rounds.push({
+    const roundResult = {
       spin,
       spinsRemaining: trigger.freeSpins - spin,
       totalWin: sequence.totalWin,
       cascades: sequence.cascades,
-    });
+    };
+    rounds.push(roundResult);
+    if (tracedRounds) {
+      const { cascades, ...metadata } = roundResult;
+      tracedRounds.push({ ...metadata, sequence: traceSequence(initialBoard, sequence, "down") });
+    }
 
     if (totalWin >= MAX_WIN_MULTIPLIER) {
       totalWin = applyMaxWinCap(totalWin);
@@ -342,6 +398,7 @@ function resolveFreeSpins(
     }
   }
 
+  if (trace && tracedRounds) trace.push({ type: "free_spins", totalWin, rounds: tracedRounds });
   return {
     outcome: {
       trigger,
@@ -360,6 +417,7 @@ function resolveChaosCore(
   recordBoards: boolean,
   maxCascades: number,
   specialsEnabled: boolean,
+  trace?: SpinTraceStep[],
 ): ChaosCoreResult {
   const outcome = drawChaosCoreOutcome(rng);
   const cascades: CascadeResult[] = [];
@@ -367,6 +425,7 @@ function resolveChaosCore(
   let chaosRun: ChaosRunResult | undefined;
   let totalWin = 0;
   let finalBoard = cloneBoard(sourceBoard);
+  const steps: SpinTraceCoreStep[] | undefined = trace ? [] : undefined;
 
   if (outcome === "wild_burst") {
     const wildBoard = buildChaosCoreWildBoard(sourceBoard, rng);
@@ -382,9 +441,11 @@ function resolveChaosCore(
     cascades.push(...sequence.cascades);
     totalWin += sequence.totalWin;
     finalBoard = sequence.finalBoard;
+    steps?.push({ type: "chaos_core_sequence", sequence: traceSequence(wildBoard, sequence, "down") });
   } else if (outcome === "board_rebuild") {
     for (let round = 0; round < CHAOS_CORE_REBUILD_ROUNDS; round += 1) {
-      const sequence = resolveCascadeSequence(generateBoard(rng), rng, {
+      const initialBoard = generateBoard(rng);
+      const sequence = resolveCascadeSequence(initialBoard, rng, {
         source: "chaos_core",
         payoutScale: CHAOS_CORE_REBUILD_PAYOUT_SCALE,
         gravity: "down",
@@ -396,22 +457,31 @@ function resolveChaosCore(
       cascades.push(...sequence.cascades);
       totalWin += sequence.totalWin;
       finalBoard = sequence.finalBoard;
+      steps?.push({
+        type: "chaos_core_sequence",
+        sequence: traceSequence(initialBoard, sequence, "down"),
+        rebuildRound: round + 1,
+      });
     }
   } else if (outcome === "double_chaos") {
     for (let eventIndex = 0; eventIndex < 2; eventIndex += 1) {
-      const event = resolveChaosEvent(finalBoard, rng, recordBoards, maxCascades, specialsEnabled);
+      const event = resolveChaosEvent(finalBoard, rng, recordBoards, maxCascades, specialsEnabled, steps);
       chaosEvents.push(event);
       totalWin += event.totalWin;
       finalBoard = event.finalBoard ?? finalBoard;
     }
   } else {
-    chaosRun = resolveChaosRun(rng, recordBoards, maxCascades, specialsEnabled);
+    chaosRun = resolveChaosRun(rng, recordBoards, maxCascades, specialsEnabled, steps);
     totalWin += chaosRun.totalWin;
   }
 
+  const cappedWin = applyMaxWinCap(totalWin);
+  if (trace && steps) {
+    trace.push({ type: "chaos_core", outcome, boardBefore: sourceBoard, finalBoard, totalWin: cappedWin, steps });
+  }
   return {
     outcome,
-    totalWin: applyMaxWinCap(totalWin),
+    totalWin: cappedWin,
     cascades,
     chaosEvents,
     ...(chaosRun ? { chaosRun } : {}),
@@ -419,7 +489,7 @@ function resolveChaosCore(
   };
 }
 
-export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResult {
+function resolveSpinInternal(seed: string, options: EngineOptions, trace?: SpinTraceStep[]): SpinResult {
   const rng = new SeededRng(seed);
   const recordBoards = options.recordBoards ?? true;
   const maxCascades = options.maxCascades ?? 100;
@@ -427,7 +497,8 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
   const chaosEnabled = options.chaosEnabled ?? true;
   const coreEnabled = options.coreEnabled ?? true;
 
-  const base = resolveCascadeSequence(generateBoard(rng), rng, {
+  const initialBoard = generateBoard(rng);
+  const base = resolveCascadeSequence(initialBoard, rng, {
     source: "base",
     payoutScale: 1,
     gravity: "down",
@@ -436,12 +507,14 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
     specialsEnabled,
     countChaosEnergy: chaosEnabled,
   });
+  trace?.push({ type: "base", sequence: traceSequence(initialBoard, base, "down") });
 
   const chaosThresholdReached = chaosEnabled && base.chaosThresholdReached;
   const scatterTrigger = specialsEnabled ? findScatterTrigger(base.finalBoard) : null;
   const scatterWin = scatterTrigger?.pay ?? 0;
+  if (scatterTrigger) trace?.push({ type: "scatter_award", board: base.finalBoard, trigger: scatterTrigger });
   const resolvedFreeSpins = scatterTrigger
-    ? resolveFreeSpins(scatterTrigger, rng, recordBoards, maxCascades, specialsEnabled)
+    ? resolveFreeSpins(scatterTrigger, rng, recordBoards, maxCascades, specialsEnabled, trace)
     : undefined;
   const freeSpins = resolvedFreeSpins?.outcome;
   let chaosEvent: ChaosEventResult | undefined;
@@ -450,15 +523,15 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
   let featureBoard = cloneBoard(resolvedFreeSpins?.finalBoard ?? base.finalBoard);
 
   if (chaosThresholdReached) {
-    chaosEvent = resolveChaosEvent(featureBoard, rng, recordBoards, maxCascades, specialsEnabled);
+    chaosEvent = resolveChaosEvent(featureBoard, rng, recordBoards, maxCascades, specialsEnabled, trace);
     featureBoard = chaosEvent.finalBoard ?? featureBoard;
     if (shouldTriggerChaosRun(rng)) {
-      chaosRun = resolveChaosRun(rng, recordBoards, maxCascades, specialsEnabled);
+      chaosRun = resolveChaosRun(rng, recordBoards, maxCascades, specialsEnabled, trace);
     }
   }
 
   if (coreEnabled && shouldTriggerChaosCore(rng)) {
-    chaosCore = resolveChaosCore(featureBoard, rng, recordBoards, maxCascades, specialsEnabled);
+    chaosCore = resolveChaosCore(featureBoard, rng, recordBoards, maxCascades, specialsEnabled, trace);
     featureBoard = chaosCore.finalBoard ?? featureBoard;
   }
 
@@ -490,4 +563,17 @@ export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResu
     ...(chaosCore ? { chaosCore } : {}),
     ...(recordBoards ? { finalBoard: cloneBoard(featureBoard) } : {}),
   };
+}
+
+export function resolveSpin(seed: string, options: EngineOptions = {}): SpinResult {
+  return resolveSpinInternal(seed, options);
+}
+
+export function resolveSpinWithTrace(
+  seed: string,
+  options: Omit<EngineOptions, "recordBoards"> = {},
+): TracedSpinResult {
+  const trace: SpinTraceStep[] = [];
+  const result = resolveSpinInternal(seed, { ...options, recordBoards: true }, trace);
+  return { result, trace };
 }

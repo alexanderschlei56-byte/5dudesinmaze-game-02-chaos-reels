@@ -85,8 +85,11 @@ frontend/dist-smoke/
 frontend/dist-feature-smoke/
 frontend/dist-audio-smoke/
 frontend/dist-replay-qa/
+frontend/dist-books-smoke/
+frontend/dist-books-export/
 frontend/playwright-report/
 frontend/test-results/
+publishing/__pycache__/
 .output
 
 # Gatsby files

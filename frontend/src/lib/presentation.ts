@@ -1,4 +1,5 @@
-import { assertBoard, assertPlaybackSequence, type Board, type PlaybackSequence } from './outcome';
+import { assertBoard, assertPlaybackSequence, type Board, type GravityDirection, type PlaybackSequence, type Position } from './outcome';
+import type { ChaosEventVfxId } from './animation/featureVfx';
 
 export const PRESENTATION_STATES = [
   'idle',
@@ -58,6 +59,20 @@ export type FreeSpinsPresentation = {
   rounds: FreeSpinRoundPresentation[];
 };
 
+export type OrderedFeatureStep = (
+  | (FeaturePresentation & { kind: 'chaos_event'; eventId: ChaosEventVfxId; transformPositions?: Position[]; gravity?: GravityDirection })
+  | (FeaturePresentation & { kind: 'chaos_core'; introOnly: boolean })
+  | (ChaosRunRoundPresentation & { kind: 'chaos_run_round' })
+  | (FreeSpinRoundPresentation & { kind: 'free_spins_round' })
+) & { cascades: CascadePresentationMeta[] };
+
+export type OrderedPresentationStep = OrderedFeatureStep | {
+  kind: 'scatter_award';
+  positions: Position[];
+  freeSpins: number;
+  winAfter: number;
+};
+
 export type ReplayAuditMetadata = {
   serverSeedHash?: string;
   clientSeed?: string;
@@ -81,6 +96,7 @@ export type SpinPresentationOutcome = {
   chaosEvent?: FeaturePresentation;
   chaosCore?: FeaturePresentation;
   chaosRun?: ChaosRunPresentation;
+  featureSteps?: OrderedPresentationStep[];
   totalWin: number;
   finalChaosEnergy: number;
   finalBoard: Board;
@@ -105,6 +121,23 @@ function assertFeature(feature: FeaturePresentation, label: string): void {
   assertEnergy(feature.chaosEnergyAfter, `${label}.chaosEnergyAfter`);
 }
 
+function assertCascadeMeta(segment: PresentationSegment, label: string, previousWin: number): number {
+  if (segment.cascades.length !== segment.sequence.cascades.length) {
+    throw new Error(`${label} cascade metadata must match renderer cascade count`);
+  }
+  for (const [index, meta] of segment.cascades.entries()) {
+    const cascadeLabel = `${label}.cascades[${index}]`;
+    assertFiniteNonNegative(meta.winAfter, `${cascadeLabel}.winAfter`);
+    if (meta.winAfter < previousWin) throw new Error(`${label} winAfter must be monotonic`);
+    if (!Number.isInteger(meta.chain) || meta.chain < 1) {
+      throw new Error(`${cascadeLabel}.chain must be a positive integer`);
+    }
+    assertEnergy(meta.chaosEnergyAfter, `${cascadeLabel}.chaosEnergyAfter`);
+    previousWin = meta.winAfter;
+  }
+  return previousWin;
+}
+
 function assertReplayMetadata(replay: ReplayMetadata, label: string): void {
   if (!replay.roundId.trim()) throw new Error(`${label}.roundId is required`);
   if (!String(replay.simulationId).trim()) throw new Error(`${label}.simulationId is required`);
@@ -118,24 +151,27 @@ function assertReplayMetadata(replay: ReplayMetadata, label: string): void {
 
 export function assertSpinPresentationOutcome(outcome: SpinPresentationOutcome): void {
   if (!outcome.id.trim()) throw new Error('Spin presentation outcome requires an id');
-
-  assertPlaybackSequence(outcome.base.sequence);
-  if (outcome.base.cascades.length !== outcome.base.sequence.cascades.length) {
-    throw new Error(`${outcome.id}.base cascade metadata must match renderer cascade count`);
+  if (outcome.featureSteps && (outcome.freeSpins || outcome.chaosEvent || outcome.chaosCore || outcome.chaosRun)) {
+    throw new Error(`${outcome.id} contains both ordered and legacy feature playback`);
   }
 
-  let previousWin = 0;
-  outcome.base.cascades.forEach((meta, index) => {
-    assertFiniteNonNegative(meta.winAfter, `${outcome.id}.base.cascades[${index}].winAfter`);
-    if (meta.winAfter < previousWin) {
-      throw new Error(`${outcome.id}.base winAfter must be monotonic`);
+  assertPlaybackSequence(outcome.base.sequence);
+  let previousWin = assertCascadeMeta(outcome.base, `${outcome.id}.base`, 0);
+
+  for (const [index, step] of (outcome.featureSteps ?? []).entries()) {
+    const label = `${outcome.id}.featureSteps[${index}]`;
+    if (step.kind !== 'scatter_award') {
+      assertFeature(step, label);
+      previousWin = assertCascadeMeta(step, label, previousWin);
+      if (Math.abs(step.winAfter - previousWin) > 1e-8) {
+        throw new Error(`${label}.winAfter must match the delivered cascade total`);
+      }
+    } else {
+      assertFiniteNonNegative(step.winAfter, `${label}.winAfter`);
+      if (step.winAfter < previousWin) throw new Error(`${label}.winAfter regressed`);
     }
-    if (!Number.isInteger(meta.chain) || meta.chain < 1) {
-      throw new Error(`${outcome.id}.base.cascades[${index}].chain must be a positive integer`);
-    }
-    assertEnergy(meta.chaosEnergyAfter, `${outcome.id}.base.cascades[${index}].chaosEnergyAfter`);
-    previousWin = meta.winAfter;
-  });
+    previousWin = step.winAfter;
+  }
 
   if (outcome.freeSpins) {
     for (const [index, round] of outcome.freeSpins.rounds.entries()) {
